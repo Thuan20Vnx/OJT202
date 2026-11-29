@@ -32,3 +32,27 @@ test('API agent /mcp dùng Bearer token agent, không dùng cookie', () => {
   for (const [url, ops] of mcp) for (const op of Object.values(ops)) assert.deepEqual(op.security, [{ agentToken: [] }], url);
   assert.equal(spec.components.securitySchemes.agentToken.scheme, 'bearer');
 });
+
+test('x-source trỏ đúng dòng khai báo route trong source hiện tại', () => {
+  // Sửa route mà không sinh lại tài liệu làm x-source lệch dòng; đếm số tuyến như trên không phát hiện được.
+  const lines = {};
+  const stale = [];
+  for (const [url, ops] of Object.entries(spec.paths)) for (const [method, op] of Object.entries(ops)) {
+    const [, file, line] = /^(BackEnd\/src\/routes\/\w+\.js):(\d+)$/.exec(op['x-source'] || '') || [];
+    if (!file) continue;
+    lines[file] ||= fs.readFileSync(path.join(root, file), 'utf8').split(/\r?\n/);
+    const declared = lines[file][Number(line) - 1] || '';
+    if (!declared.includes(`router.${method}('`)) stale.push(`${method.toUpperCase()} ${url} → ${op['x-source']}`);
+  }
+  assert.deepEqual(stale, [], 'Chạy node scripts/generate-contract-docs.mjs để cập nhật x-source');
+});
+
+test('ERD chép đúng từng model của schema.prisma hiện tại', () => {
+  const normalize = (text) => text.replaceAll('\r\n', '\n');
+  const schema = normalize(fs.readFileSync(path.join(root, 'BackEnd/prisma/schema.prisma'), 'utf8'));
+  const erd = normalize(fs.readFileSync(path.join(root, 'docs/design/ERD.md'), 'utf8'));
+  const models = [...schema.matchAll(/model (\w+) \{([\s\S]*?)\n\}/g)];
+  assert.ok(models.length > 0);
+  const stale = models.filter(([, name, body]) => !erd.includes(`\`\`\`prisma\nmodel ${name} {${body}\n}\n\`\`\``)).map(([, name]) => name);
+  assert.deepEqual(stale, [], 'Chạy node scripts/generate-contract-docs.mjs để cập nhật ERD');
+});

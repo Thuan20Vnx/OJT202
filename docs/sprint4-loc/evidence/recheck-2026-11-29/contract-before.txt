@@ -1,0 +1,203 @@
+✔ OpenAPI liệt kê đủ mọi tuyến của từng file route (6.5726ms)
+✔ API agent /mcp dùng Bearer token agent, không dùng cookie (1.6661ms)
+✖ x-source trỏ đúng dòng khai báo route trong source hiện tại (7.7956ms)
+✖ ERD chép đúng từng model của schema.prisma hiện tại (3.7144ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 2
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 127.4321
+
+✖ failing tests:
+
+test at scripts\validation\test\contract-coverage.test.mjs:36:1
+✖ x-source trỏ đúng dòng khai báo route trong source hiện tại (7.7956ms)
+  AssertionError [ERR_ASSERTION]: Chạy node scripts/generate-contract-docs.mjs để cập nhật x-source
+  + actual - expected
+  
+  + [
+  +   'POST /auth/verify-email → BackEnd/src/routes/auth.js:67',
+  +   'POST /auth/verify-otp → BackEnd/src/routes/auth.js:85',
+  +   'POST /auth/resend-verification → BackEnd/src/routes/auth.js:102',
+  +   'POST /auth/login → BackEnd/src/routes/auth.js:113',
+  +   'POST /auth/refresh → BackEnd/src/routes/auth.js:134',
+  +   'POST /auth/logout → BackEnd/src/routes/auth.js:177',
+  +   'POST /auth/forgot-password → BackEnd/src/routes/auth.js:194',
+  +   'GET /auth/reset-password/check → BackEnd/src/routes/auth.js:211',
+  +   'POST /auth/reset-password → BackEnd/src/routes/auth.js:216',
+  +   'POST /auth/reset-password-otp → BackEnd/src/routes/auth.js:240',
+  +   'POST /auth/google → BackEnd/src/routes/auth.js:264',
+  +   'GET /auth/invite/{token} → BackEnd/src/routes/auth.js:295',
+  +   'GET /me → BackEnd/src/routes/me.js:20',
+  +   'PATCH /me → BackEnd/src/routes/me.js:64',
+  +   'GET /me/mentoring → BackEnd/src/routes/me.js:33',
+  +   'POST /me/password → BackEnd/src/routes/me.js:83',
+  +   'GET /me/sessions → BackEnd/src/routes/me.js:107',
+  +   'DELETE /me/sessions/{id} → BackEnd/src/routes/me.js:124',
+  +   'POST /me/sessions/revoke-others → BackEnd/src/routes/me.js:132',
+  +   'GET /me/notification-prefs → BackEnd/src/routes/me.js:138',
+  +   'PATCH /me/notification-prefs → BackEnd/src/routes/me.js:144',
+  +   'POST /me/invites/{token}/accept → BackEnd/src/routes/me.js:154',
+  +   'DELETE /workspaces/{wsId}/invites/{id} → BackEnd/src/routes/workspaces.js:422',
+  +   'GET /workspaces/{wsId}/activity → BackEnd/src/routes/workspaces.js:461',
+  +   'GET /workspaces/{wsId}/activity.csv → BackEnd/src/routes/workspaces.js:477',
+  +   'GET /workspaces/{wsId}/ai → BackEnd/src/routes/workspaces.js:507',
+  +   'PATCH /workspaces/{wsId}/ai → BackEnd/src/routes/workspaces.js:533',
+  +   'GET /workspaces/{wsId}/ai/calls → BackEnd/src/routes/workspaces.js:558',
+  +   'GET /workspaces/{wsId}/ai/calls.csv → BackEnd/src/routes/workspaces.js:570',
+  +   'GET /workspaces/{wsId}/my-tasks → BackEnd/src/routes/workspaces.js:585',
+  +   'GET /workspaces/{wsId}/search → BackEnd/src/routes/workspaces.js:587',
+  +   'GET /projects/{projectId}/tasks → BackEnd/src/routes/tasks.js:122',
+  +   'POST /projects/{projectId}/tasks → BackEnd/src/routes/tasks.js:164',
+  +   'GET /projects/{projectId}/calendar → BackEnd/src/routes/tasks.js:138',
+  +   'GET /tasks/{id} → BackEnd/src/routes/tasks.js:266',
+  +   'PATCH /tasks/{id} → BackEnd/src/routes/tasks.js:402',
+  +   'DELETE /tasks/{id} → BackEnd/src/routes/tasks.js:496',
+  +   'GET /tasks/{id}/checklist → BackEnd/src/routes/tasks.js:412',
+  +   'POST /tasks/{id}/checklist → BackEnd/src/routes/tasks.js:420',
+  +   'PATCH /checklist/{id} → BackEnd/src/routes/tasks.js:438',
+  +   'DELETE /checklist/{id} → BackEnd/src/routes/tasks.js:450',
+  +   'POST /tasks/{id}/move → BackEnd/src/routes/tasks.js:462',
+  +   'GET /tasks/{id}/deletion-preview → BackEnd/src/routes/tasks.js:485',
+  +   'POST /tasks/{id}/dependencies → BackEnd/src/routes/tasks.js:565',
+  +   'DELETE /tasks/{id}/dependencies/{depId} → BackEnd/src/routes/tasks.js:594',
+  +   'GET /tasks/{id}/comments → BackEnd/src/routes/tasks.js:624',
+  +   'POST /tasks/{id}/comments → BackEnd/src/routes/tasks.js:654',
+  +   'PATCH /comments/{id} → BackEnd/src/routes/tasks.js:682',
+  +   'DELETE /comments/{id} → BackEnd/src/routes/tasks.js:702',
+  +   'POST /projects/{projectId}/documents → BackEnd/src/routes/documents.js:202',
+  +   'POST /projects/{projectId}/documents/upload → BackEnd/src/routes/documents.js:189',
+  +   'GET /documents/{id} → BackEnd/src/routes/documents.js:254',
+  +   'PATCH /documents/{id} → BackEnd/src/routes/documents.js:289',
+  +   'DELETE /documents/{id} → BackEnd/src/routes/documents.js:380',
+  +   'GET /documents/{id}/revisions/{version} → BackEnd/src/routes/documents.js:270',
+  +   'GET /documents/{id}/content → BackEnd/src/routes/documents.js:280',
+  +   'GET /documents/{id}/download → BackEnd/src/routes/documents.js:349',
+  +   'GET /projects/{projectId}/overview.csv → BackEnd/src/routes/dashboard.js:55',
+  +   'GET /projects/{projectId}/risks → BackEnd/src/routes/dashboard.js:66',
+  +   'POST /projects/{projectId}/risks/resolve → BackEnd/src/routes/dashboard.js:71',
+  +   'DELETE /projects/{projectId}/risks/resolve → BackEnd/src/routes/dashboard.js:105',
+  +   'POST /projects/{projectId}/risks/explain → BackEnd/src/routes/dashboard.js:132',
+  +   'PATCH /ai/drafts/{id} → BackEnd/src/routes/ai.js:96',
+  +   'POST /ai/drafts/{id}/discard → BackEnd/src/routes/ai.js:130',
+  +   'POST /ai/drafts/{id}/approve → BackEnd/src/routes/ai.js:150',
+  +   'POST /projects/{projectId}/ai/meeting → BackEnd/src/routes/ai.js:274',
+  +   'GET /projects/{projectId}/ai/reports → BackEnd/src/routes/ai.js:302',
+  +   'POST /projects/{projectId}/ai/reports → BackEnd/src/routes/ai.js:325',
+  +   'GET /ai/reports/{id} → BackEnd/src/routes/ai.js:317',
+  +   'PATCH /ai/reports/{id} → BackEnd/src/routes/ai.js:380',
+  +   'DELETE /ai/reports/{id} → BackEnd/src/routes/ai.js:428',
+  +   'GET /projects/{projectId}/ai/sources → BackEnd/src/routes/ai.js:440',
+  +   'GET /projects/{projectId}/ai/conversations → BackEnd/src/routes/ai.js:477',
+  +   'GET /ai/conversations/{id} → BackEnd/src/routes/ai.js:482',
+  +   'DELETE /ai/conversations/{id} → BackEnd/src/routes/ai.js:519',
+  +   'POST /projects/{projectId}/ai/ask → BackEnd/src/routes/ai.js:489',
+  +   'PATCH /projects/{projectId}/labels/{name} → BackEnd/src/routes/planning.js:60',
+  +   'DELETE /projects/{projectId}/labels/{name} → BackEnd/src/routes/planning.js:67',
+  +   'GET /projects/{projectId}/sprints → BackEnd/src/routes/planning.js:76',
+  +   'POST /projects/{projectId}/sprints → BackEnd/src/routes/planning.js:114',
+  +   'PATCH /projects/{projectId}/sprints/{sprintId} → BackEnd/src/routes/planning.js:130',
+  +   'DELETE /projects/{projectId}/sprints/{sprintId} → BackEnd/src/routes/planning.js:204',
+  +   'POST /projects/{projectId}/sprints/{sprintId}/start → BackEnd/src/routes/planning.js:155',
+  +   'POST /projects/{projectId}/sprints/{sprintId}/close → BackEnd/src/routes/planning.js:178',
+  +   'POST /projects/{projectId}/sprints/assign → BackEnd/src/routes/planning.js:220',
+  +   'GET /projects/{projectId}/issues → BackEnd/src/routes/planning.js:250',
+  +   'POST /projects/{projectId}/issues → BackEnd/src/routes/planning.js:288',
+  +   'PUT /projects/{projectId}/issues/{issueId} → BackEnd/src/routes/planning.js:309',
+  +   'DELETE /projects/{projectId}/issues/{issueId} → BackEnd/src/routes/planning.js:327',
+  +   'PATCH /projects/{projectId}/issues/{issueId} → BackEnd/src/routes/planning.js:340',
+  +   'GET /projects/{projectId}/contributions → BackEnd/src/routes/planning.js:400',
+  +   'GET /projects/{projectId}/contributions.csv → BackEnd/src/routes/planning.js:404'
+  + ]
+  - []
+  
+      at TestContext.<anonymous> (file:///D:/Desktop/Nhom24/OJT202/scripts/validation/test/contract-coverage.test.mjs:47:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1201:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:831:18)
+      at Test.postRun (node:internal/test_runner/test:1330:19)
+      at Test.run (node:internal/test_runner/test:1258:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:831:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [
+      'POST /auth/verify-email → BackEnd/src/routes/auth.js:67',                                  'POST /auth/verify-otp → BackEnd/src/routes/auth.js:85',
+      'POST /auth/resend-verification → BackEnd/src/routes/auth.js:102',                          'POST /auth/login → BackEnd/src/routes/auth.js:113',
+      'POST /auth/refresh → BackEnd/src/routes/auth.js:134',                                      'POST /auth/logout → BackEnd/src/routes/auth.js:177',
+      'POST /auth/forgot-password → BackEnd/src/routes/auth.js:194',                              'GET /auth/reset-password/check → BackEnd/src/routes/auth.js:211',
+      'POST /auth/reset-password → BackEnd/src/routes/auth.js:216',                               'POST /auth/reset-password-otp → BackEnd/src/routes/auth.js:240',
+      'POST /auth/google → BackEnd/src/routes/auth.js:264',                                       'GET /auth/invite/{token} → BackEnd/src/routes/auth.js:295',
+      'GET /me → BackEnd/src/routes/me.js:20',                                                    'PATCH /me → BackEnd/src/routes/me.js:64',
+      'GET /me/mentoring → BackEnd/src/routes/me.js:33',                                          'POST /me/password → BackEnd/src/routes/me.js:83',
+      'GET /me/sessions → BackEnd/src/routes/me.js:107',                                          'DELETE /me/sessions/{id} → BackEnd/src/routes/me.js:124',
+      'POST /me/sessions/revoke-others → BackEnd/src/routes/me.js:132',                           'GET /me/notification-prefs → BackEnd/src/routes/me.js:138',
+      'PATCH /me/notification-prefs → BackEnd/src/routes/me.js:144',                              'POST /me/invites/{token}/accept → BackEnd/src/routes/me.js:154',
+      'DELETE /workspaces/{wsId}/invites/{id} → BackEnd/src/routes/workspaces.js:422',            'GET /workspaces/{wsId}/activity → BackEnd/src/routes/workspaces.js:461',
+      'GET /workspaces/{wsId}/activity.csv → BackEnd/src/routes/workspaces.js:477',               'GET /workspaces/{wsId}/ai → BackEnd/src/routes/workspaces.js:507',
+      'PATCH /workspaces/{wsId}/ai → BackEnd/src/routes/workspaces.js:533',                       'GET /workspaces/{wsId}/ai/calls → BackEnd/src/routes/workspaces.js:558',
+      'GET /workspaces/{wsId}/ai/calls.csv → BackEnd/src/routes/workspaces.js:570',               'GET /workspaces/{wsId}/my-tasks → BackEnd/src/routes/workspaces.js:585',
+      'GET /workspaces/{wsId}/search → BackEnd/src/routes/workspaces.js:587',                     'GET /projects/{projectId}/tasks → BackEnd/src/routes/tasks.js:122',
+      'POST /projects/{projectId}/tasks → BackEnd/src/routes/tasks.js:164',                       'GET /projects/{projectId}/calendar → BackEnd/src/routes/tasks.js:138',
+      'GET /tasks/{id} → BackEnd/src/routes/tasks.js:266',                                        'PATCH /tasks/{id} → BackEnd/src/routes/tasks.js:402',
+      'DELETE /tasks/{id} → BackEnd/src/routes/tasks.js:496',                                     'GET /tasks/{id}/checklist → BackEnd/src/routes/tasks.js:412',
+      'POST /tasks/{id}/checklist → BackEnd/src/routes/tasks.js:420',                             'PATCH /checklist/{id} → BackEnd/src/routes/tasks.js:438',
+      'DELETE /checklist/{id} → BackEnd/src/routes/tasks.js:450',                                 'POST /tasks/{id}/move → BackEnd/src/routes/tasks.js:462',
+      'GET /tasks/{id}/deletion-preview → BackEnd/src/routes/tasks.js:485',                       'POST /tasks/{id}/dependencies → BackEnd/src/routes/tasks.js:565',
+      'DELETE /tasks/{id}/dependencies/{depId} → BackEnd/src/routes/tasks.js:594',                'GET /tasks/{id}/comments → BackEnd/src/routes/tasks.js:624',
+      'POST /tasks/{id}/comments → BackEnd/src/routes/tasks.js:654',                              'PATCH /comments/{id} → BackEnd/src/routes/tasks.js:682',
+      'DELETE /comments/{id} → BackEnd/src/routes/tasks.js:702',                                  'POST /projects/{projectId}/documents → BackEnd/src/routes/documents.js:202',
+      'POST /projects/{projectId}/documents/upload → BackEnd/src/routes/documents.js:189',        'GET /documents/{id} → BackEnd/src/routes/documents.js:254',
+      'PATCH /documents/{id} → BackEnd/src/routes/documents.js:289',                              'DELETE /documents/{id} → BackEnd/src/routes/documents.js:380',
+      'GET /documents/{id}/revisions/{version} → BackEnd/src/routes/documents.js:270',            'GET /documents/{id}/content → BackEnd/src/routes/documents.js:280',
+      'GET /documents/{id}/download → BackEnd/src/routes/documents.js:349',                       'GET /projects/{projectId}/overview.csv → BackEnd/src/routes/dashboard.js:55',
+      'GET /projects/{projectId}/risks → BackEnd/src/routes/dashboard.js:66',                     'POST /projects/{projectId}/risks/resolve → BackEnd/src/routes/dashboard.js:71',
+      'DELETE /projects/{projectId}/risks/resolve → BackEnd/src/routes/dashboard.js:105',         'POST /projects/{projectId}/risks/explain → BackEnd/src/routes/dashboard.js:132',
+      'PATCH /ai/drafts/{id} → BackEnd/src/routes/ai.js:96',                                      'POST /ai/drafts/{id}/discard → BackEnd/src/routes/ai.js:130',
+      'POST /ai/drafts/{id}/approve → BackEnd/src/routes/ai.js:150',                              'POST /projects/{projectId}/ai/meeting → BackEnd/src/routes/ai.js:274',
+      'GET /projects/{projectId}/ai/reports → BackEnd/src/routes/ai.js:302',                      'POST /projects/{projectId}/ai/reports → BackEnd/src/routes/ai.js:325',
+      'GET /ai/reports/{id} → BackEnd/src/routes/ai.js:317',                                      'PATCH /ai/reports/{id} → BackEnd/src/routes/ai.js:380',
+      'DELETE /ai/reports/{id} → BackEnd/src/routes/ai.js:428',                                   'GET /projects/{projectId}/ai/sources → BackEnd/src/routes/ai.js:440',
+      'GET /projects/{projectId}/ai/conversations → BackEnd/src/routes/ai.js:477',                'GET /ai/conversations/{id} → BackEnd/src/routes/ai.js:482',
+      'DELETE /ai/conversations/{id} → BackEnd/src/routes/ai.js:519',                             'POST /projects/{projectId}/ai/ask → BackEnd/src/routes/ai.js:489',
+      'PATCH /projects/{projectId}/labels/{name} → BackEnd/src/routes/planning.js:60',            'DELETE /projects/{projectId}/labels/{name} → BackEnd/src/routes/planning.js:67',
+      'GET /projects/{projectId}/sprints → BackEnd/src/routes/planning.js:76',                    'POST /projects/{projectId}/sprints → BackEnd/src/routes/planning.js:114',
+      'PATCH /projects/{projectId}/sprints/{sprintId} → BackEnd/src/routes/planning.js:130',      'DELETE /projects/{projectId}/sprints/{sprintId} → BackEnd/src/routes/planning.js:204',
+      'POST /projects/{projectId}/sprints/{sprintId}/start → BackEnd/src/routes/planning.js:155', 'POST /projects/{projectId}/sprints/{sprintId}/close → BackEnd/src/routes/planning.js:178',
+      'POST /projects/{projectId}/sprints/assign → BackEnd/src/routes/planning.js:220',           'GET /projects/{projectId}/issues → BackEnd/src/routes/planning.js:250',
+      'POST /projects/{projectId}/issues → BackEnd/src/routes/planning.js:288',                   'PUT /projects/{projectId}/issues/{issueId} → BackEnd/src/routes/planning.js:309',
+      'DELETE /projects/{projectId}/issues/{issueId} → BackEnd/src/routes/planning.js:327',       'PATCH /projects/{projectId}/issues/{issueId} → BackEnd/src/routes/planning.js:340',
+      'GET /projects/{projectId}/contributions → BackEnd/src/routes/planning.js:400',             'GET /projects/{projectId}/contributions.csv → BackEnd/src/routes/planning.js:404'
+    ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at scripts\validation\test\contract-coverage.test.mjs:50:1
+✖ ERD chép đúng từng model của schema.prisma hiện tại (3.7144ms)
+  AssertionError [ERR_ASSERTION]: Chạy node scripts/generate-contract-docs.mjs để cập nhật ERD
+  + actual - expected
+  
+  + [
+  +   'Task'
+  + ]
+  - []
+  
+      at TestContext.<anonymous> (file:///D:/Desktop/Nhom24/OJT202/scripts/validation/test/contract-coverage.test.mjs:57:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1201:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:831:18)
+      at Test.postRun (node:internal/test_runner/test:1330:19)
+      at Test.run (node:internal/test_runner/test:1258:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:831:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [ 'Task' ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+EXIT 1
