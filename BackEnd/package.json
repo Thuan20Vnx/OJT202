@@ -9,6 +9,8 @@
     "start": "node src/index.ts",
     "seed": "node src/seed-cli.js",
     "test": "node --test --test-concurrency=1 \"test/**/*.test.js\"",
+    "test:qa": "node ../scripts/validation/hiep-qa-runner.mjs",
+    "test:hiep": "node --test --test-concurrency=1 --test-name-pattern=\"Hiệp\" test/api.test.js",
     "postinstall": "prisma generate",
     "db:migrate": "prisma migrate deploy",
     "db:studio": "prisma studio",
