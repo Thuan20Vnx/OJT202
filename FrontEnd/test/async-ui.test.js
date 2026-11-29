@@ -175,7 +175,7 @@ test('mở báo cáo khác đóng editor cũ để không lưu nhầm nội dung
   assert.equal(tree.root.findByType(History).props.activeId, 'b');
 });
 
-test('hỏi đáp chỉ giao cho agent trên máy, chặn gửi lặp khi đang chờ', async (t) => {
+test('hỏi đáp dùng agent khi sẵn sàng và chặn gửi thêm qua cả hai kênh khi đang chờ', async (t) => {
   t.mock.method(api, 'get', async (url) => {
     if (url === '/agent/runner') return { runner: { online: true, agents: ['antigravity'] } };
     if (url.endsWith('/repo')) return { connection: null };
@@ -195,7 +195,33 @@ test('hỏi đáp chỉ giao cho agent trên máy, chặn gửi lặp khi đang 
   await act(async () => tree.root.findByType('textarea').props.onChange({ target: { value: 'Câu thứ hai' } }));
   await act(async () => tree.root.findByType('textarea').props.onKeyDown({ key: 'Enter', preventDefault() {} }));
   assert.equal(post.mock.callCount(), 1, 'đang chờ agent thì không gửi thêm');
-  assert.ok(!tree.root.findAllByType('button').some((node) => /ai\/ask/.test(String(node.props.onClick))), 'không còn nút gọi API');
+  const team = tree.root.findAllByType('button').find((button) => Array.isArray(button.props.children) && button.props.children.includes('Gửi qua AI của nhóm'));
+  assert.equal(team.props.disabled, true);
+});
+
+test('hỏi đáp qua AI của nhóm khi không có agent, giữ câu hỏi nếu gặp lỗi', async (t) => {
+  t.mock.method(api, 'get', async (url) => {
+    if (url === '/agent/runner') return { runner: { online: false, agents: [] } };
+    if (url.endsWith('/repo')) return { connection: null };
+    if (url.endsWith('/ai/conversations')) return { conversations: [] };
+    if (url.endsWith('/ai/sources')) return { tasks: 1, documents: 1 };
+    return { access: { canWrite: true, canAsk: true } };
+  });
+  const result = deferred();
+  const post = t.mock.method(api, 'post', () => result.promise);
+  const tree = await mount(t, app(React.createElement(Qa, { project: { _id: 'team-qa', name: 'Dự án' } })));
+  const question = 'Tài liệu quy định điều gì?';
+  const textbox = () => tree.root.findByType('textarea');
+  await act(async () => textbox().props.onChange({ target: { value: question } }));
+  const submit = textbox().props.onKeyDown;
+  const key = { key: 'Enter', preventDefault() {} };
+  await act(async () => { submit(key); submit(key); });
+  assert.equal(post.mock.callCount(), 1);
+  assert.equal(post.mock.calls[0].arguments[0], '/projects/team-qa/ai/ask');
+  assert.equal(post.mock.calls[0].arguments[1].question, question);
+  await act(async () => result.reject(new Error('Dịch vụ AI tạm thời gián đoạn')));
+  assert.equal(textbox().props.value, question);
+  assert.match(JSON.stringify(tree.toJSON()), /Dịch vụ AI tạm thời gián đoạn/);
 });
 
 test('duyệt nháp phải chờ lưu checkbox và không duyệt khi còn sửa chưa lưu', async (t) => {

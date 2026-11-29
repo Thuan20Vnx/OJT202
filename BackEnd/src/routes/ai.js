@@ -88,6 +88,15 @@ const itemPatch = z.object({
   selected: z.boolean().optional(),
 }).strict();
 
+const planFields = {
+  description: z.string().trim().min(1, 'Mỗi việc trong kế hoạch cần mô tả').max(2000),
+  acceptanceCriteria: z.array(z.string().trim().min(1).max(300)).min(1, 'Mỗi việc trong kế hoạch cần ít nhất một tiêu chí nghiệm thu').max(20),
+  estimateHours: z.number().positive('Giờ ước lượng của mỗi việc trong kế hoạch phải lớn hơn 0').max(1000),
+};
+const planItemPatch = itemPatch.extend(z.object(planFields).partial().shape);
+const approvalItem = itemPatch.omit({ key: true }).required({ title: true }).passthrough();
+const planApprovalItem = approvalItem.extend(planFields);
+
 const draftVersion = z.number().int().min(1);
 const checkDraftVersion = (draft, version) => {
   if (draft.version !== version) throw conflict('Bản nháp đã thay đổi ở phiên khác. Hãy tải bản mới trước khi tiếp tục.', { code: 'AI_DRAFT_CHANGED', version: draft.version });
@@ -95,12 +104,13 @@ const checkDraftVersion = (draft, version) => {
 
 router.patch('/ai/drafts/:id', async (req, res) => {
   const initial = await ownDraft(req);
-  await withWorkspaceLock(initial.workspace, async (tx) => {
+  const updated = await withWorkspaceLock(initial.workspace, async (tx) => {
     await assertActiveSession(req, tx, true);
     const draft = await ownDraft(req, tx);
     const access = await projectAccess(req.user.id, draft.project, tx);
     assertManage(access);
-    const body = parse(z.object({ version: draftVersion, items: z.array(itemPatch).max(20).optional(), removeKeys: z.array(z.string().min(1).max(100)).max(20).optional() }).strict(), req.body);
+    const patchSchema = draft.type === 'plan' ? planItemPatch : itemPatch;
+    const body = parse(z.object({ version: draftVersion, items: z.array(patchSchema).max(20).optional(), removeKeys: z.array(z.string().min(1).max(100)).max(20).optional() }).strict(), req.body);
     if (draft.status !== 'draft') throw badRequest('Bản nháp đã được duyệt hoặc hủy');
     checkDraftVersion(draft, body.version);
     const keys = (body.items || []).map((p) => p.key);
@@ -122,9 +132,11 @@ router.patch('/ai/drafts/:id', async (req, res) => {
       });
     }
     if (body.removeKeys) items = items.filter((x) => !body.removeKeys.includes(x.key));
-    await tx.aiDraft.update({ where: { id: draft.id }, data: { items, version: { increment: 1 } } });
+    // Return this write's snapshot. A later writer must not supply the version for the editor's next save.
+    const saved = await tx.aiDraft.update({ where: { id: draft.id }, data: { items, version: { increment: 1 } } });
+    return populate(saved, 'items.assignee', 'user', USER, tx);
   });
-  res.json({ draft: await loadDraft(initial.id) });
+  res.json({ draft: updated });
 });
 
 router.post('/ai/drafts/:id/discard', async (req, res) => {
@@ -160,7 +172,8 @@ router.post('/ai/drafts/:id/approve', async (req, res) => {
       checkDraftVersion(draft, version);
       const selected = draft.items.filter((x) => x.selected);
       if (!selected.length) throw badRequest('Chọn ít nhất một công việc để duyệt');
-      for (const item of selected) parse(itemPatch.omit({ key: true }).extend({ title: z.string().trim().min(1).max(200) }).passthrough(), item);
+      const schema = draft.type === 'plan' ? planApprovalItem : approvalItem;
+      for (const item of selected) parse(schema, item);
       if (draft.type === 'meeting') {
         if (draft.input.sourceHash && sha256(draft.input.text) !== draft.input.sourceHash) throw conflict('Biên bản gốc đã thay đổi');
         for (const item of selected) {

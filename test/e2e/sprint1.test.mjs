@@ -13,7 +13,7 @@ process.env.MAIL_MODE = 'outbox';
 process.env.DATABASE_URL = '';
 const uploads = await fs.mkdtemp(path.join(os.tmpdir(), 'taskflow-sprint1-'));
 process.env.UPLOAD_DIR = uploads;
-process.env.GEMINI_API_KEY = '';
+process.env.AI_PROVIDER_ORDER = 'local';
 const { createApp: createAiApp } = await import('../../AIService/src/app.js');
 const aiServer = http.createServer(createAiApp());
 await new Promise((resolve) => aiServer.listen(0, '127.0.0.1', resolve));
@@ -386,15 +386,12 @@ test('Như Sprint 2–4: My Tasks, comment retry/mention, nguồn tài liệu AI
     const docRes = await ctx.request.post(`/api/projects/${project._id}/documents`, { headers, data: { name: 'Quy trình Sao Bắc', content: 'Mã nghiệm thu Sao Bắc là ORION742. Nhóm Sao Bắc chốt nghiệm thu vào thứ Sáu.' } });
     assert.equal(docRes.status(), 201);
     const doc = (await docRes.json()).document;
-    // Hỏi đáp trên web chỉ giao cho agent trên máy (CI không có agent): tạo câu trả lời qua API rồi mở từ Lịch sử
-    // để vẫn kiểm trích dẫn bấm được và mở đúng nguồn.
-    const askRes = await ctx.request.post(`/api/projects/${project._id}/ai/ask`, { headers, data: { question: 'Mã nghiệm thu Sao Bắc là gì?' } });
-    assert.equal(askRes.status(), 200);
     await page.goto('/ai/qa');
     await page.getByRole('button', { name: 'Giải thích', exact: true }).first().click();
     await expect(page.getByText(/Nguồn được đọc trực tiếp khi hỏi; chưa có chỉ mục tìm kiếm nền\./)).toBeVisible();
-    await expect(page.getByRole('textbox', { name: 'Câu hỏi về dự án' })).toBeVisible();
-    await page.getByRole('button').filter({ hasText: 'Mã nghiệm thu Sao Bắc là gì?' }).first().click();
+    await page.getByRole('textbox', { name: 'Câu hỏi về dự án' }).fill('Mã nghiệm thu Sao Bắc là gì?');
+    await page.getByRole('button', { name: 'Gửi qua AI của nhóm', exact: true }).click();
+    await expect(page.getByText(/Mã nghiệm thu Sao Bắc là ORION742/).first()).toBeVisible();
     await expect(page.getByRole('button').filter({ hasText: `${doc.name} · đoạn 1` })).toBeVisible();
     await page.screenshot({ path: path.join(artifacts, 'nhu-qa-citation.png'), fullPage: true });
     await page.getByRole('button').filter({ hasText: `${doc.name} · đoạn 1` }).click();
@@ -724,6 +721,46 @@ test('Như U009/U010: keyboard, API rollback, hai tab xung đột giữ draft v�
     assert.deepEqual(errors, []);
   } finally {
     await owner.ctx.close();
+  }
+});
+
+test('U010: kéo thẻ xuống cùng cột đúng vị trí, kể cả khi các vị trí cũ bị trùng', { timeout: 60000 }, async () => {
+  const { ctx, page } = await context();
+  try {
+    await login(page, 'mai.anh@nhom24.edu.vn');
+    const headers = { 'x-taskflow': '1' };
+    const response = await ctx.request.post(`/api/workspaces/${seed.workspace.id}/projects`, { headers, data: { name: 'TaskFlow kiểm thứ tự Kanban', keyPrefix: 'RANK' } });
+    assert.equal(response.status(), 201, await response.text());
+    const { project } = await response.json();
+    const ids = [];
+    for (const title of ['Thẻ A', 'Thẻ B', 'Thẻ C', 'Thẻ D']) {
+      const created = await ctx.request.post(`/api/projects/${project._id}/tasks`, { headers, data: { title } });
+      assert.equal(created.status(), 201, await created.text());
+      ids.push((await created.json()).task._id);
+    }
+    await db.prisma.task.updateMany({ where: { project: project._id }, data: { order: 0 } });
+    await page.evaluate(({ workspace, id }) => {
+      localStorage.setItem('tf_ws', workspace);
+      localStorage.setItem('tf_project', id);
+    }, { workspace: seed.workspace.id, id: project._id });
+    await page.goto('/board');
+    await page.getByRole('combobox', { name: 'Sắp xếp công việc' }).click();
+    await page.getByRole('option', { name: 'Thứ tự thủ công', exact: true }).click();
+    const ordered = [ids[1], ids[0], ids[2], ids[3]];
+    const allCards = page.locator('[data-card]');
+    await expect(allCards).toHaveCount(ids.length);
+    const move = page.waitForResponse((res) => res.url().endsWith(`/tasks/${ids[0]}/move`) && res.request().method() === 'POST');
+    await page.locator(`[data-card="${ids[0]}"] [draggable="true"]`).dragTo(page.locator(`[data-card="${ids[2]}"]`), {
+      sourcePosition: { x: 10, y: 6 }, targetPosition: { x: 10, y: 5 },
+    });
+    const moved = await move;
+    assert.equal(moved.status(), 200, await moved.text());
+    for (const [i, id] of ordered.entries()) await expect(allCards.nth(i)).toHaveAttribute('data-card', id);
+    await page.reload();
+    await expect(allCards).toHaveCount(ids.length);
+    for (const [i, id] of ordered.entries()) await expect(allCards.nth(i)).toHaveAttribute('data-card', id);
+  } finally {
+    await ctx.close();
   }
 });
 

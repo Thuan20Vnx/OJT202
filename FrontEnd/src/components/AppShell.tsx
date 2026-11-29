@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { ProjectSummary, UserSummary } from '../lib/app-context.ts';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { api } from '../lib/api.js';
@@ -7,11 +7,12 @@ import { t as tr, useI18n } from '../lib/i18n.js';
 import { PROJECT_COLOR, ROLE } from '../lib/format.js';
 import { Avatar, DialogFocus, Dropdown, Icon, MenuItem, StatusChip } from './ui.jsx';
 import CreateTaskModal from './CreateTaskModal.jsx';
-import TaskDetailModal from './TaskDetailModal.jsx';
 import DeletionBanner from './DeletionBanner.jsx';
 import ErrorBoundary from './ErrorBoundary.jsx';
 import ConnectionStatus from './ConnectionStatus.jsx';
 import RecentProjects from './RecentProjects.jsx';
+
+const TaskDetailModal = lazy(() => import('./TaskDetailModal.jsx'));
 
 const NAV = [
   { to: '/overview', icon: 'dashboard', get label() { return tr("Tổng quan"); }, en: 'Overview' },
@@ -521,7 +522,13 @@ export default function AppShell() {
         </main>
       </div>
       <CreateTaskModal open={creating} onClose={() => setCreating(false)} />
-      {taskId && <DialogFocus key={taskId}><TaskDetailModal taskId={taskId} onClose={closeTask} onDirtyChange={onTaskDirty} leaveRequest={leaveRequest} onLeave={leaveTask} onStay={stayOnTask} /></DialogFocus>}
+      {taskId && (
+        <Suspense fallback={null}>
+          <DialogFocus key={taskId}>
+            <TaskDetailModal taskId={taskId} onClose={closeTask} onDirtyChange={onTaskDirty} leaveRequest={leaveRequest} onLeave={leaveTask} onStay={stayOnTask} />
+          </DialogFocus>
+        </Suspense>
+      )}
     </div>
   );
 }

@@ -12,7 +12,7 @@ import { PRIORITY_RANK, WORK_TYPES } from '../lib/delivery.js';
 import NoProject from '../components/NoProject.jsx';
 import { unfinishedText, unfinishedWork } from '../lib/task-done.js';
 
-export function TaskCard({ task, draggable, onDragStart, onOpen, statuses = [], onMove, busy }) {
+export function TaskCard({ task, draggable, onDragStart, onDragEnd, onOpen, statuses = [], onMove, busy }) {
   useI18n();
   const due = dueInfo(task.dueDate, task.status);
   const done = task.status === 'done';
@@ -20,6 +20,7 @@ export function TaskCard({ task, draggable, onDragStart, onOpen, statuses = [], 
     <div
       draggable={draggable}
       onDragStart={onDragStart}
+      onDragEnd={onDragEnd}
       onClick={onOpen}
       role="group"
       aria-label={`${task.key} ${task.title}`}
@@ -119,7 +120,7 @@ export default function Board() {
       setData((d) => {
         if (!d) return d;
         const exists = d.tasks.some((t) => t._id === task._id);
-        return { tasks: exists ? d.tasks.map((t) => (t._id === task._id ? task : t)) : [...d.tasks, task] };
+        return { tasks: exists ? d.tasks.map((t) => (t._id === task._id && t.version <= task.version ? task : t)) : [...d.tasks, task] };
       });
     },
     [project?._id],
@@ -142,37 +143,41 @@ export default function Board() {
   if (!project) return <NoProject role={role} />;
 
   const canDrag = canWriteProject && role !== 'viewer';
-  const cols = STATUS_ORDER.map((s) => ({ status: s, tasks: tasks.filter((t) => t.status === s).sort((a, b) => (sort === 'priority' ? (PRIORITY_RANK[a.priority] ?? 1) - (PRIORITY_RANK[b.priority] ?? 1) : 0) || a.order - b.order) }));
+  const compareOrder = (a, b) => a.order - b.order || a.number - b.number;
+  const cols = STATUS_ORDER.map((s) => ({ status: s, tasks: tasks.filter((t) => t.status === s).sort((a, b) => (sort === 'priority' ? (PRIORITY_RANK[a.priority] ?? 1) - (PRIORITY_RANK[b.priority] ?? 1) : 0) || compareOrder(a, b)) }));
   const all = data?.tasks || [];
   const doneCount = all.filter((t) => t.status === 'done').length;
   const sprint = info?.project?.sprint;
   const daysLeft = sprint?.end ? Math.max(0, Math.ceil((new Date(sprint.end) - Date.now()) / 86400000)) : null;
 
-  const moveTask = async (taskId, status, index, confirmed = false) => {
+  const moveTask = async (taskId, status, beforeId, confirmed = false) => {
     setOver(null);
     const task = all.find((t) => t._id === taskId);
     setDrag(null);
     if (!task || pendingMoves.current.has(taskId)) return;
     if (status === 'done' && task.status !== 'done' && !confirmed && !task.isBlocked && unfinishedWork(task).any) {
-      setDoneAsk({ task, run: () => moveTask(taskId, status, index, true) });
+      setDoneAsk({ task, run: () => moveTask(taskId, status, beforeId, true) });
       return;
     }
-    if (task.status === status && sort === 'priority') { toast('Đổi sang thứ tự thủ công để sắp xếp trong cùng cột.', 'info'); return; }
+    if (task.status === status && sort === 'priority') { toast(tr('Đổi sang thứ tự thủ công để sắp xếp trong cùng cột.'), 'info'); return; }
     if (!taskActions(task, project, me).allowedStatuses.includes(status)) {
       toast(tr("Bạn chỉ chuyển được việc mình nhận đến Review. PM duyệt Done hoặc mở lại."), 'error');
       return;
     }
-    const col = cols.find((c) => c.status === status).tasks.filter((t) => t._id !== task._id);
-    index ??= col.length;
-    const before = col[index - 1]?.order ?? (col[0] ? col[0].order - 1000 : Date.now());
-    const after = col[index]?.order ?? before + 2000;
-    const order = (before + after) / 2;
-    if (task.status === status && Math.abs(task.order - order) < 0.001) return;
+    const col = all.filter((t) => t.status === status && (sort === 'manual' || t.priority === task.priority)).sort(compareOrder);
+    const oldIndex = col.findIndex((t) => t._id === taskId);
+    if (oldIndex !== -1) col.splice(oldIndex, 1);
+    const targetIndex = col.findIndex((t) => t._id === beforeId);
+    const index = targetIndex === -1 ? col.length : targetIndex;
+    if (task.status === status && oldIndex === index) return;
+    const before = col[index - 1]?.order;
+    const after = col[index]?.order;
+    const order = before === undefined ? (after === undefined ? Date.now() : after - 1000) : after === undefined ? before + 1000 : before + (after - before) / 2;
     pendingMoves.current.add(taskId);
     setMoving(new Set(pendingMoves.current));
-    setData((d) => ({ tasks: d.tasks.map((t) => (t._id === task._id ? { ...t, status, order } : t)) })); // lạc quan
+    setData((d) => d && ({ tasks: d.tasks.map((t) => (t._id === task._id ? { ...t, status, order } : t)) }));
     try {
-      const { task: saved } = await api.post(`/tasks/${task._id}/move`, { status, order, version: task.version });
+      const { task: saved } = await api.post(`/tasks/${task._id}/move`, { status, beforeTask: beforeId ?? null, priorityOrder: sort === 'priority', version: task.version });
       setData((d) => d && ({ tasks: d.tasks.map((t) => (t._id === saved._id && t.version <= saved.version ? saved : t)) }));
     } catch (e) {
       // Keep other moves and newer realtime versions when rolling back this task.
@@ -269,16 +274,19 @@ export default function Board() {
             <div
               key={col.status}
               onDragOver={(e) => {
-                if (!canDrag) return;
+                if (!canDrag || !drag) return;
                 e.preventDefault();
                 setOver(col.status);
               }}
               onDragLeave={() => setOver((o) => (o === col.status ? null : o))}
               onDrop={(e) => {
+                if (!canDrag || !drag) return;
                 e.preventDefault();
-                const cards = [...e.currentTarget.querySelectorAll('[data-card]')];
-                const idx = cards.findIndex((c) => e.clientY < c.getBoundingClientRect().top + c.offsetHeight / 2);
-                moveTask(drag, col.status, idx === -1 ? col.tasks.filter((t) => t._id !== drag).length : idx);
+                const priority = all.find((task) => task._id === drag)?.priority;
+                const candidates = new Set(col.tasks.filter((task) => task._id !== drag && (sort === 'manual' || task.priority === priority)).map((task) => task._id));
+                const cards = [...e.currentTarget.querySelectorAll('[data-card]')].filter((card) => candidates.has(card.dataset.card));
+                const target = cards.find((card) => e.clientY < card.getBoundingClientRect().top + card.offsetHeight / 2);
+                moveTask(drag, col.status, target?.dataset.card);
               }}
               className={`flex w-[300px] min-w-[280px] shrink-0 flex-col rounded-xl border bg-slate-100/70 p-3 transition-colors ${over === col.status ? 'border-blue-300 bg-blue-50/60' : 'border-slate-200'}`}
             >
@@ -296,7 +304,7 @@ export default function Board() {
               </div>
               <div className="scroll-thin flex-1 space-y-2.5 overflow-y-auto">
                 {col.tasks.map((t) => (
-                  <div key={t._id} data-card className={drag === t._id ? 'opacity-40' : ''}>
+                  <div key={t._id} data-card={t._id} className={drag === t._id ? 'opacity-40' : ''}>
                     <TaskCard
                       task={t}
                       draggable={canDrag && !moving.has(t._id) && taskActions(t, project, me).canUpdateProgress}
@@ -307,6 +315,7 @@ export default function Board() {
                         e.dataTransfer.effectAllowed = 'move';
                         setDrag(t._id);
                       }}
+                      onDragEnd={() => { setDrag(null); setOver(null); }}
                       onOpen={() => navigate({ search: `?task=${t._id}` })}
                     />
                   </div>
