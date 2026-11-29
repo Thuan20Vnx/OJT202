@@ -6,6 +6,27 @@ import { randomBytes } from 'node:crypto';
 import { LocalClient } from './http.mjs';
 import { hash, requireValue } from './core.mjs';
 
+const DAY_MS = 86400000;
+
+export function fixtureDatasetHash(tasks, { now, memberId, riskRules }) {
+  const keys = new Map(tasks.map((task) => [task.id, task.key]));
+  const daysFromClock = (date) => date == null ? null : Math.round((new Date(date).getTime() - now.getTime()) / DAY_MS);
+  const stableTasks = tasks.map((task) => ({
+    key: task.key,
+    title: task.title,
+    description: task.description ?? null,
+    status: task.status,
+    dueOffsetDays: daysFromClock(task.dueDate),
+    assignee: task.assignee === memberId ? 'member' : task.assignee ? 'other' : null,
+    estimateHours: task.estimateHours ?? null,
+    remainingHours: task.remainingHours ?? null,
+    completed: Boolean(task.completedAt),
+    blockedBy: (task.blockedBy ?? []).map((id) => keys.get(id) ?? 'other').sort(),
+    parent: task.parent ? keys.get(task.parent) ?? 'other' : null,
+  })).sort((a, b) => a.key.localeCompare(b.key));
+  return hash({ tasks: stableTasks, weeklyCapacity: 0, riskRules });
+}
+
 /** Database isolation is mandatory; a paid AI provider needs explicit caller opt-in. */
 /** `databaseUrl`: chỉ dùng cho đo U031 trên schema riêng (vd Supabase ?schema=perf_u031); mặc định luôn là DB nhúng tạm. */
 export async function startFixture({ production = false, build = null, provider = 'local', requestLimit = 2000, databaseUrl = '' } = {}) {
@@ -68,7 +89,7 @@ export async function startFixture({ production = false, build = null, provider 
     const projectRow = await db.prisma.project.findUnique({ where: { id: project } });
     await db.prisma.project.update({ where: { id: project }, data: { riskRules: { ...projectRow.riskRules, dueSoon: false } } });
     await db.prisma.workspace.update({ where: { id: ws }, data: { ai: { enabled: true, dailyLimit: requestLimit, timeoutSec: 30, features: { planner: true, report: true, qa: true, risk: true, meeting: false } } } });
-    const now = new Date(), day = 86400000;
+    const now = new Date(), day = DAY_MS;
     const rows = [
       { title: 'API lịch họp có mã xác nhận EV123', description: 'Mã xác nhận của API lịch họp là EV123.', status: 'todo', dueDate: new Date(now - 2 * day), assignee: seed.users.nhu.id, estimateHours: 4, remainingHours: 4 },
       { title: 'Giao diện đang chờ API', status: 'todo', dueDate: new Date(now.getTime() + day), estimateHours: 2 },
@@ -104,6 +125,6 @@ export async function startFixture({ production = false, build = null, provider 
       await db.prisma.task.create({ data: { workspace: seed.workspace.id, project: seed.projects.website.id, creator: seed.users.maianh.id, number, key: `TF-${number}`, title: `UAT dataset ${i + 1}` } });
     }
     requireValue(await db.prisma.workspace.count() >= 2 && await db.prisma.project.count() >= 3 && await db.prisma.task.count() >= 50, 'Demo dataset must contain 2 workspaces, 3 projects and 50 tasks');
-    return { base, actors, project, workspace: ws, provider: providerInfo().type, variables: { project, riskKey }, seed, db, close, prepareScenario, dataset: { version: 'taskflow-evaluation-fixture-v2', hash: hash({ tasks: baseline, weeklyCapacity: 0, riskRules: { ...projectRow.riskRules, dueSoon: false } }), clock: now.toISOString(), taskCount: 4, expectedStats: { done: 1, overdue: 1, blocked: 1, totalTasks: 4, doneTotal: 1, progressPct: 25 } } };
+    return { base, actors, project, workspace: ws, provider: providerInfo().type, variables: { project, riskKey }, seed, db, close, prepareScenario, dataset: { version: 'taskflow-evaluation-fixture-v2', hash: fixtureDatasetHash(baseline, { now, memberId: seed.users.nhu.id, riskRules: { ...projectRow.riskRules, dueSoon: false } }), clock: now.toISOString(), taskCount: 4, expectedStats: { done: 1, overdue: 1, blocked: 1, totalTasks: 4, doneTotal: 1, progressPct: 25 } } };
   } catch (error) { await close(); throw error; }
 }
