@@ -51,6 +51,9 @@ Báo cáo này tổng hợp toàn bộ các đóng góp kỹ thuật, mã nguồ
   3. **RAG Grounded Q&A:** Hỏi đáp tài liệu dự án phải đính kèm `citations` (nguồn trích dẫn). Nếu câu hỏi nằm ngoài phạm vi dữ liệu dự án, hệ thống kiên quyết từ chối (`refused: true`), không bịa đặt thông tin.
   4. **Access Control & Draft Isolation:** Bản nháp AI thuộc quyền sở hữu của người tạo (`ownDraft`). Viewer hoặc thành viên khác không thể duyệt nháp của Owner (trả về `404 Not Found`).
   5. **Fault Tolerance (Chịu lỗi hệ thống):** Giả lập `AIService` sập kết nối (trả về `503 AI_UNAVAILABLE`). Kiểm chứng hệ thống lõi vẫn duy trì khả năng CRUD Task bình thường mà không bị ảnh hưởng domino.
+  6. **Thu hồi quyền thành viên (ACL Revocation - U024-T3):** Khi thành viên bị xóa khỏi dự án, phiên cũ cố tình gọi AI Planner hoặc AI Q&A lập tức bị chặn `404 Not Found`.
+  7. **Xung đột phiên bản nháp (Stale draft & Concurrency - U024-T3):** Duyệt nháp với `version` cũ sai lệch bị từ chối ngay với mã `409 AI_DRAFT_CHANGED`.
+- *Xem thêm báo cáo chi tiết Sprint 3:* [HIEP_SPRINT3_2026-10-30.md](HIEP_SPRINT3_2026-10-30.md).
 
 ### 2.5. U030-T3: Bộ công cụ kiểm chuẩn QA & DevOps Runner
 - Bổ sung script chạy kiểm thử độc lập: `scripts/validation/hiep-qa-runner.mjs`.
