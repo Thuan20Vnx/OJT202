@@ -1,6 +1,7 @@
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import { dateKey } from '../src/utils/dates.js';
 
 process.env.NODE_ENV = 'test';
 process.env.DATABASE_URL = '';
@@ -339,7 +340,7 @@ describe('Sprint, tiến độ, vấn đề, đóng góp', () => {
     const url = `/projects/${project._id}/issues`;
     const base2 = { title: 'An bị ốm', type: 'absence', severity: 'high', cause: 'Sốt', action: 'Bình làm thay' };
     assert.equal((await a.post(url, base2)).status, 400, 'vắng mặt cần người và khoảng ngày');
-    const today = new Date().toISOString().slice(0, 10);
+    const today = dateKey(new Date());
     const created = await a.post(url, { ...base2, affectedUser: a.id, startDate: today, endDate: today, owner: b.id });
     assert.equal(created.status, 201);
     assert.equal(created.data.issue.task, null);

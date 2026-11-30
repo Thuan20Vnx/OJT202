@@ -9,13 +9,14 @@ import { assessUat } from './validation/uat.mjs';
 import { assessRelease } from './validation/release.mjs';
 import { productionSmoke } from './validation/production-smoke.mjs';
 import { evaluationMarkdown } from './validation/report.mjs';
+import { compareAiRuns, comparisonMarkdown } from './validation/comparison.mjs';
 import { developmentPack } from '../validation/development-pack.mjs';
 
 async function main() {
   const [command, ...rest] = process.argv.slice(2);
   const runOptions = ['out', 'pack', 'expected-pack-hash', 'samples', 'provider', 'max-paid-requests'];
-  const options = { identity: [], 'clean-install': ['out'], uat: ['input', 'out'], grade: ['input', 'run', 'uat', 'out'], release: ['input', 'out'], smoke: ['url', 'out'], evaluate: runOptions, local: runOptions, demo: ['out', 'failure'], performance: ['out', 'users', 'tasks', 'iterations', 'think', 'target'], 'ui-roles': ['out'], queries: ['out', 'target'] };
-  requireValue(Object.hasOwn(options, command), 'Command: identity | evaluate | uat | grade | smoke | release | demo | clean-install | performance | ui-roles | queries');
+  const options = { identity: [], 'clean-install': ['out'], uat: ['input', 'out'], grade: ['input', 'run', 'uat', 'out'], compare: ['control', 'candidate', 'control-scores', 'candidate-scores', 'out'], release: ['input', 'out'], smoke: ['url', 'out'], evaluate: runOptions, local: runOptions, demo: ['out', 'failure'], performance: ['out', 'users', 'tasks', 'iterations', 'think', 'target'], 'ui-roles': ['out'], queries: ['out', 'target'] };
+  requireValue(Object.hasOwn(options, command), 'Command: identity | evaluate | uat | grade | compare | smoke | release | demo | clean-install | performance | ui-roles | queries');
   const args = parseArgs(rest, options[command]);
   const build = await buildIdentity();
   const out = path.resolve(args.out ?? path.join(ROOT, '.data/validation', `${command}-${randomUUID()}`));
@@ -86,6 +87,17 @@ async function main() {
     await save('uat', result);
     console.log(JSON.stringify({ out, status: result.status, success: result.success, baseline: result.baseline }));
     if (result.status === 'failed') process.exitCode = 1;
+  } else if (command === 'compare') {
+    requireValue(args.control && args.candidate && args['control-scores'] && args['candidate-scores'], '--control, --candidate, --control-scores and --candidate-scores are required');
+    const result = compareAiRuns(
+      await readJson(args.control),
+      await readJson(args.candidate),
+      await readJson(args['control-scores']),
+      await readJson(args['candidate-scores']),
+    );
+    await save('ai-comparison', result);
+    await fs.writeFile(path.join(out, 'report.md'), comparisonMarkdown(result), { flag: 'wx', mode: 0o600 });
+    console.log(JSON.stringify({ out, comparisonId: result.comparisonId, status: result.status, control: result.control.runId, candidate: result.candidate.runId }));
   } else if (command === 'grade') {
     requireValue(args.input && args.run, '--input and --run are required');
     const run = await readJson(args.run);
