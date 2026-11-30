@@ -4071,4 +4071,47 @@ describe('Hiệp – U024: Kiểm chứng tích hợp luồng AI & cộng tác n
     assert.equal(newTask.status, 201);
     assert.ok(newTask.data.task._id);
   });
+
+  test('thu hồi quyền thành viên: bị xóa khỏi dự án thì lập tức bị chặn truy cập AI (U024-T3)', async () => {
+    const { owner, member, pid } = await permissionFixture();
+
+    // 1. Thành viên đang ở trong dự án thì gọi AI ask bình thường
+    const beforeRevoke = await member.post(`/projects/${pid}/ai/ask`, {
+      question: 'Hỏi đáp trước khi bị thu hồi quyền',
+    });
+    assert.equal(beforeRevoke.status, 200);
+
+    // 2. Owner gỡ thành viên ra khỏi dự án
+    const updateRes = await owner.patch(`/projects/${pid}`, { members: [seed.users.maianh.id] });
+    assert.equal(updateRes.status, 200);
+
+    // 3. Cựu thành viên cố tình gọi lại AI Planner hoặc AI Ask -> bị chặn 404
+    const afterRevokePlan = await member.post(`/projects/${pid}/ai/plan`, { goal: 'Kế hoạch trái phép', maxHours: 10 });
+    assert.equal(afterRevokePlan.status, 404, 'Không có quyền dự án phải nhận 404');
+
+    const afterRevokeAsk = await member.post(`/projects/${pid}/ai/ask`, { question: 'Hỏi đáp trái phép' });
+    assert.equal(afterRevokeAsk.status, 404, 'Không có quyền dự án phải nhận 404');
+  });
+
+  test('xung đột đồng thời: duyệt nháp với phiên bản cũ (version mismatch) trả 409 AI_DRAFT_CHANGED (U024-T3)', async () => {
+    const owner = await new Client().login('mai.anh@nhom24.edu.vn');
+    const pid = seed.projects.website.id;
+
+    // 1. Tạo 1 bản nháp AI Planner
+    const planRes = await owner.post(`/projects/${pid}/ai/plan`, {
+      goal: 'Kiểm thử xung đột phiên bản U024',
+      maxHours: 25,
+    });
+    assert.equal(planRes.status, 201);
+    const draft = planRes.data.draft;
+
+    // 2. Duyệt nháp với version sai lệch (draft.version + 99) -> trả 409 AI_DRAFT_CHANGED
+    const conflictRes = await owner.post(`/ai/drafts/${draft._id}/approve`, { version: draft.version + 99 });
+    assert.equal(conflictRes.status, 409);
+    assert.equal(conflictRes.data.details?.code, 'AI_DRAFT_CHANGED');
+
+    // 3. Duyệt nháp với version đúng -> thành công 200
+    const validRes = await owner.post(`/ai/drafts/${draft._id}/approve`, { version: draft.version });
+    assert.equal(validRes.status, 200);
+  });
 });
