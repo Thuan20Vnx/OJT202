@@ -13,6 +13,15 @@ npm run dev
 
 Mặc định cho máy mới: web :5173, backend :4000, AIService :5000, PostgreSQL nhúng và hộp thư outbox. Khi cần tùy chỉnh, sao chép các file `.env.example` trong `BackEnd/`, `AIService/` và `FrontEnd/` thành `.env` tương ứng nếu chưa có. Đặt JWT_SECRET riêng. DATABASE_URL trống dùng PostgreSQL nhúng. DATABASE_URL có giá trị dùng PostgreSQL được cấu hình. Không đưa URL/password vào Git hoặc báo cáo.
 
+Mở web mặc định tại `http://localhost:5173`. Địa chỉ trên trình duyệt phải trùng `CLIENT_URL` của backend, kể cả host và port: `localhost` và `127.0.0.1` là hai origin khác nhau. Nếu dùng `http://127.0.0.1:5173`, dừng phiên dev rồi chạy trong PowerShell:
+
+```powershell
+$env:CLIENT_URL = 'http://127.0.0.1:5173'
+npm run dev
+```
+
+Giữ cùng địa chỉ khi đăng nhập/tải lại. Origin khác cấu hình khiến request đăng nhập/refresh bị từ chối. Khi đổi lại localhost trong cùng terminal, đặt `$env:CLIENT_URL = 'http://localhost:5173'` rồi khởi động lại phiên dev.
+
 Để bật đăng nhập Google, tạo OAuth Client ID loại Web trong Google Cloud Console, thêm `http://localhost:5173` vào Authorized JavaScript origins, rồi đặt cùng Client ID vào `VITE_GOOGLE_CLIENT_ID` trong `FrontEnd/.env` và `GOOGLE_CLIENT_ID` trong `BackEnd/.env`. Sau khi sửa `FrontEnd/.env`, khởi động lại Vite. Tài khoản Google mới được tạo TaskFlow sau khi đồng ý điều khoản; email Google phải được xác minh.
 
 Backend tự chạy `prisma migrate deploy` khi connectDb; DB dev trống + SEED_DEMO=true có dữ liệu demo. DB đã có dữ liệu không reset tự động. Có thể dùng `npm --prefix BackEnd run db:migrate`; không dùng migrate reset với dữ liệu người dùng. Prisma generate chạy theo package install; nếu cần chạy lại trên Windows, dừng backend trước.

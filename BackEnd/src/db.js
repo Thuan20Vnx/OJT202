@@ -88,7 +88,8 @@ async function startEmbedded(ephemeral) {
           await runCtl('stop', ['-m', 'fast', '-w', '-t', '30'], 40000);
           // Only ephemeral directories created above may be removed.
           if (ephemeral && path.dirname(databaseDir) === os.tmpdir() && path.basename(databaseDir).startsWith('taskflow-pg-')) {
-            await fs.promises.rm(databaseDir, { recursive: true, force: true });
+            // Windows may keep a PostgreSQL file handle briefly after pg_ctl reports stop.
+            await fs.promises.rm(databaseDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
           }
         },
       };

@@ -350,6 +350,7 @@ export const english = {
   "Trạng thái": "Status",
   "Công việc cần được PM của dự án duyệt từ Đang kiểm duyệt trước khi hoàn thành.": "The project PM must approve a task in Review before it can be completed.",
   "Người nhận": "Assignee",
+  "Bỏ bộ lọc {0}": "Remove {0} filter",
   "Hạn chót": "Due date",
   "Hết ngày (23:59:59), {0}. Để trống nếu không có hạn.": "End of day (23:59:59), {0}. Leave blank for no due date.",
   "Mức độ ưu tiên": "Priority",

@@ -122,7 +122,7 @@ Các suite dùng PostgreSQL/uploads tạm và AI local hoặc HTTP fixture, khô
 | Demo 3 người, staging, CI remote | Chưa có bằng chứng của lượt này |
 | Commit/push/merge | Thay đổi nằm ở working tree `Loc`; lượt này không commit/push/merge |
 
-Hướng dẫn review U025-T0: Hiệp giữ bộ nghiệm thu ở nơi chỉ người chấm truy cập; lưu version/hash/đáp án trước chỉnh prompt. Bảng metadata chia sẻ chỉ chứa ID, loại ca, hash, rubric và người giữ đề; không gửi đáp án vào tập phát triển. Chạy trên build/model/prompt version cố định, giữ output và cả ca lỗi, hai người chấm trước đối soát. Việc Lộc rà soát quy trình không được ghi thành kết quả chạy bộ kín. Tham khảo [protocol đánh giá](../validation/NHU_EVALUATION_UAT.md).
+Hướng dẫn review U025-T0: Hiệp giữ bộ nghiệm thu ở nơi chỉ người chấm truy cập; lưu version/hash/đáp án trước chỉnh prompt. Bảng metadata chia sẻ chỉ chứa ID, loại ca, hash, rubric và người giữ đề; không gửi đáp án vào tập phát triển. Chạy trên build/model/prompt version cố định, giữ output và cả ca lỗi, hai người chấm trước đối soát. Việc Lộc rà soát quy trình không được ghi thành kết quả chạy bộ kín. Tham khảo [quy trình đánh giá hiện hành](../validation/SPRINT4_RUNBOOK.md).
 
 ## 5. Chạy lại
 

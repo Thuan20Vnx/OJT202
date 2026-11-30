@@ -43,7 +43,7 @@ Thời gian S5 gồm cả thời gian agent chạy; ghi tên agent và model và
 
 Mỗi lượt ghi `participant`, `scenario`, `build`, `success`, `assisted`, `durationMs`, `errors`, `observer`, `actual`, `issueIds`. Thời gian từ nhận đề đến hoàn tất; ghi lỗi và thao tác trợ giúp ngay, không xóa lượt thất bại. Có trợ giúp thì không tính vào thành công không hỗ trợ. 30 lượt đủ mới tính tỷ lệ; cần ít nhất 27/30 và không còn lỗi critical/high chưa retest độc lập.
 
-Đăng ký kết quả vào `uat-observations.json` do phiên sinh ra. Mẫu schema/đánh giá chi tiết: [NHU_EVALUATION_UAT](../validation/NHU_EVALUATION_UAT.md). Chấm bằng `npm run validate:uat -- --input <thư-mục-phiên>/uat-observations.json --out <thư-mục-kết-quả-mới>`. Không chỉnh `build` cũ để làm kết quả trông như thuộc build mới.
+Đăng ký kết quả vào `uat-observations.json` do phiên sinh ra. Mẫu schema/đánh giá chi tiết: [quy trình UAT](../validation/SPRINT4_RUNBOOK.md#u032-dữ-liệu-uat-và-đối-chứng). Chấm bằng `npm run validate:uat -- --input <thư-mục-phiên>/uat-observations.json --out <thư-mục-kết-quả-mới>`. Không chỉnh `build` cũ để làm kết quả trông như thuộc build mới.
 
 ## So sánh cặp A/B
 
