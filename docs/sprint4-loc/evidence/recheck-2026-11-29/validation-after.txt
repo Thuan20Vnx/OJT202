@@ -1,0 +1,38 @@
+
+> test:validation
+> node --test scripts/validation/test/*.test.mjs
+
+✔ statistics: p95 keeps slow failures; even-sample median and missing values are explicit (3.0464ms)
+✔ packs: duplicate cases, prototype paths, missing assertions and external routes fail closed (4.4755ms)
+✔ CLI rejects duplicate/missing options instead of overwriting run inputs (0.3057ms)
+✔ build identity survives Windows/Linux line endings without normalizing binary fixtures (0.7835ms)
+✔ UAT: absent humans stay pending with denominator 30 and no invented completion rate (0.8279ms)
+✔ UAT: assisted success does not count; duplicate trials and mixed builds are rejected (1.4333ms)
+✔ UAT: 26/30 fails; baseline needs balanced crossover and preserved quality (0.7218ms)
+✔ UAT: latest independent retest controls blocking issue, older pass cannot hide a new failure (0.6096ms)
+✔ AI scores: missing judges have unknown quality; developer pack cannot become acceptance (12.0233ms)
+✔ AI scores: both independent grades persist; disagreement needs a third adjudicator (19.194ms)
+✔ AI scores: one wrong report metric or any leakage fails even if prose/refusal averages pass (13.6546ms)
+✔ AI scores reject altered outputs even when run ID, pack and revision remain unchanged (0.9211ms)
+✔ release: missing gates, wrong build, empty AI rubric and localhost smoke cannot permit final tag (0.8013ms)
+✔ release permits final only when every required gate passes on the same clean build (5.6083ms)
+✔ production smoke refuses plaintext remote URL and credentials embedded in URL (0.6016ms)
+✔ OpenAPI liệt kê đủ mọi tuyến của từng file route (6.3352ms)
+✔ API agent /mcp dùng Bearer token agent, không dùng cookie (1.8244ms)
+✔ x-source trỏ đúng dòng khai báo route trong source hiện tại (4.6571ms)
+✔ ERD chép đúng từng model của schema.prisma hiện tại (3.5228ms)
+✔ U025 grading includes security/refusal citations, never promotes development to acceptance (13.362ms)
+✔ U025 grading separates double-grade coverage from agreement; blank scores remain null (3.5644ms)
+✔ U025 grading refuses tampered evidence and self-grading (4.9694ms)
+✔ U025 grading leaves disagreements pending without bound third-person adjudication (4.9844ms)
+✔ U025 grading rejects omitted/duplicate citations, not merely plausible totals (4.5977ms)
+✔ UAT preparation cannot pass human acceptance without observations (2.8047ms)
+ℹ tests 25
+ℹ suites 0
+ℹ pass 25
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 180.3895
+EXIT 0

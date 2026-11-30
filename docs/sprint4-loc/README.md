@@ -2,9 +2,13 @@
 
 Phạm vi theo `DN26_CPL_Mock_Project_Nhom24.xlsx`, sheet **Detail Plan**, dòng 140, 144, 150–152, 155. SHA-256 workbook: `d07999bf8a1cd30adfbe13487ff35b2ad56cfdba798d4473aa4fef601169532b`; từ 12/11 đối chiếu bản `(1).xlsx` `46f3c870dcf25c05003c9a979bff5c19fa154dac1c35438b6410deb35e76da16`, cùng số dòng nhiệm vụ. Ngày thực hiện kỹ thuật: 07/11/2026; không đổi lịch Sprint trong Excel và không ghi nhận người thử chưa tham gia.
 
-Mới nhất: [rà soát sau hợp nhất PR #18 ngày 13/11](RECHECK_2026-11-13.md) — rà toàn bộ Sprint 1–4, sửa 8 lỗi, 577/577 test, 142/142 ma trận quyền, 13/13 E2E.
+Mới nhất: [rà soát lại trên main `6e80683` ngày 29/11](RECHECK_2026-11-29.md). Sau 4 commit mới của Hoàng Anh, kết quả là 600/600 test, 15/15 E2E và ma trận quyền 148/148. Lượt này sửa 2 lỗi. Thứ nhất, OpenAPI/ERD/manifest lệch build: 92 `x-source` sai dòng, ERD và manifest thiếu thay đổi index của `98f0da0`; đã thêm test để lần sau tự phát hiện. Thứ hai, ma trận quyền chưa phủ API kéo thả theo vị trí; đã thêm 4 ca.
 
-Trước đó: [làm lại trên bản hợp nhất Agent MCP ngày 13/11](REVIEW_2026-11-13.md) — 566/566 test, 141/141 ma trận quyền (45 ca agent), 13/13 E2E, cài sạch 8/8; đã sửa lỗ hổng token agent không bị thu hồi. Bản trước: [07/11](REVIEW_2026-11-07.md), 490/490 test, 92/92 ma trận quyền.
+Trước đó (25/11, main `98f0da0`): chạy lại trên main có 16 commit mới của Thuận — 595/595 test, 13/13 E2E, ma trận quyền 144/144 ([bằng chứng](evidence/recheck-2026-11-25/)). Lần chạy đầu trượt 1 ca `mcp-answer-viewer` (mong 403, thực tế 201, [security-before.json](evidence/recheck-2026-11-25/security-before.json)) vì commit `c253e59` (17/11) đổi chính sách: Viewer/Giảng viên được hỏi đáp, câu trả lời chỉ lưu vào lịch sử riêng. Nhóm giữ chính sách mới; ma trận đổi kỳ vọng và thêm ca `mcp-answer-viewer-private` (Member không mở/không thấy cuộc hỏi đáp của Viewer); Viewer vẫn bị chặn tạo nháp kế hoạch và đổi trạng thái task. Kịch bản S5 trong [UAT](UAT.md) và mốc 9–11 phút trong [diễn tập](REHEARSAL.md) đã sửa theo.
+
+Trước nữa: [rà soát sau hợp nhất PR #18 ngày 13/11](RECHECK_2026-11-13.md) — rà toàn bộ Sprint 1–4, sửa 8 lỗi, 577/577 test, 142/142 ma trận quyền, 13/13 E2E.
+
+Cũ hơn: [làm lại trên bản hợp nhất Agent MCP ngày 13/11](REVIEW_2026-11-13.md) — 566/566 test, 141/141 ma trận quyền (45 ca agent), 13/13 E2E, cài sạch 8/8; đã sửa lỗ hổng token agent không bị thu hồi. Bản trước: [07/11](REVIEW_2026-11-07.md), 490/490 test, 92/92 ma trận quyền.
 
 | Mục | Sản phẩm bàn giao | Điều còn cần người thật |
 |---|---|---|

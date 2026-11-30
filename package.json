@@ -13,6 +13,7 @@
     "test": "npm run test:validation && npm --prefix AIService test && npm --prefix BackEnd test && npm --prefix FrontEnd test && npm --prefix mcp test",
     "test:validation": "node --test scripts/validation/test/*.test.mjs",
     "validate:ai": "node scripts/validate-sprint4.mjs evaluate",
+    "compare:ai": "node scripts/validate-sprint4.mjs compare",
     "validate:u025": "node scripts/validation/u025-run.mjs",
     "grade:u025": "node scripts/validation/u025-grade.mjs",
     "validate:local": "npm run build && node scripts/validate-sprint4.mjs local",
