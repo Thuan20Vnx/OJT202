@@ -23,6 +23,11 @@ function group(task) {
 const getGroups = () => [tr("Quá hạn"), tr("Hôm nay"), tr("Tuần này"), tr("Sau này"), tr("Không có hạn")];
 
 export default function MyTasks() {
+  const { wsId } = useApp();
+  return <MyTasksPage key={wsId} />;
+}
+
+function MyTasksPage() {
   useI18n();
   const { wsId, me, projects, setProjectId } = useApp();
   const toast = useToast();
@@ -133,12 +138,12 @@ export default function MyTasks() {
             <Icon name="search" size={16} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
             <input aria-label={tr("Tìm công việc")} className="input h-9 pl-8 text-body-sm" placeholder={tr("Tìm theo tên, mã hoặc mô tả công việc")} value={f.search} onChange={(e) => set('search', e.target.value)} />
           </div>
-          <Select className="input h-9 w-auto text-body-sm" value={f.assignee} onChange={(e) => set('assignee', e.target.value)}>
+          <Select aria-label={tr("Người nhận")} className="input h-9 w-auto text-body-sm" value={f.assignee} onChange={(e) => set('assignee', e.target.value)}>
             <option value="me">{tr("Giao cho: Tôi")}</option>
             <option value="all">{tr("Giao cho: Tất cả")}</option>
             <option value="unassigned">{tr("Chưa giao")}</option>
           </Select>
-          <Select className="input h-9 w-auto text-body-sm" value={f.status} onChange={(e) => set('status', e.target.value)}>
+          <Select aria-label={tr("Trạng thái")} className="input h-9 w-auto text-body-sm" value={f.status} onChange={(e) => set('status', e.target.value)}>
             <option value="">{tr("Trạng thái: Chưa xong")}</option>
             {STATUS_ORDER.map((st) => (
               <option key={st} value={st}>
@@ -146,20 +151,20 @@ export default function MyTasks() {
               </option>
             ))}
           </Select>
-          <Select className="input h-9 w-auto text-body-sm" value={f.priority} onChange={(e) => set('priority', e.target.value)}>
+          <Select aria-label={tr("Ưu tiên")} className="input h-9 w-auto text-body-sm" value={f.priority} onChange={(e) => set('priority', e.target.value)}>
             <option value="">{tr("Ưu tiên: Tất cả")}</option>
             <option value="high">{tr("Cao")}</option>
             <option value="medium">{tr("Trung bình")}</option>
             <option value="low">{tr("Thấp")}</option>
           </Select>
-          <Select className="input h-9 w-auto text-body-sm" value={f.due} onChange={(e) => set('due', e.target.value)}>
+          <Select aria-label={tr("Hạn chót")} className="input h-9 w-auto text-body-sm" value={f.due} onChange={(e) => set('due', e.target.value)}>
             <option value="">{tr("Hạn chót: Tất cả")}</option>
             <option value="today">{tr("Hôm nay")}</option>
-            <option value="week">{tr("7 ngày tới")}</option>
+            <option value="week">{tr("Tuần này")}</option>
             <option value="overdue">{tr("Quá hạn")}</option>
             <option value="none">{tr("Không có hạn")}</option>
           </Select>
-          <Select className="input h-9 w-auto text-body-sm" value={f.project} onChange={(e) => set('project', e.target.value)}>
+          <Select aria-label={tr("Dự án")} className="input h-9 w-auto text-body-sm" value={f.project} onChange={(e) => set('project', e.target.value)}>
             <option value="">{tr("Dự án: Tất cả")}</option>
             {projects.map((p) => (
               <option key={p._id} value={p._id}>
@@ -172,8 +177,8 @@ export default function MyTasks() {
           <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-label-md font-normal text-slate-500">{tr("Đang áp dụng:")}{active.map(([k, v]) => (
               <span key={k} className="chip border-blue-200 bg-blue-50 text-blue-700">
                 {{ assignee: tr("Người nhận"), status: tr("Trạng thái"), priority: tr("Ưu tiên"), due: tr("Hạn"), project: tr("Dự án"), search: tr("Tìm") }[k]}:{' '}
-                {k === 'project' ? projects.find((p) => p._id === v)?.name : k === 'status' ? STATUS[v]?.label : v}
-                <button onClick={() => set(k, k === 'assignee' ? 'me' : '')}>
+                {k === 'project' ? projects.find((p) => p._id === v)?.name : k === 'status' ? STATUS[v]?.label : k === 'search' ? v : ({ all: tr("Tất cả"), unassigned: tr("Chưa giao"), high: tr("Cao"), medium: tr("Trung bình"), low: tr("Thấp"), today: tr("Hôm nay"), week: tr("Tuần này"), overdue: tr("Quá hạn"), none: tr("Không có hạn") }[v] || v)}
+                <button aria-label={tr("Bỏ bộ lọc {0}", [{ assignee: tr("Người nhận"), status: tr("Trạng thái"), priority: tr("Ưu tiên"), due: tr("Hạn chót"), project: tr("Dự án"), search: tr("Tìm công việc") }[k]])} onClick={() => set(k, k === 'assignee' ? 'me' : '')}>
                   <Icon name="close" size={12} />
                 </button>
               </span>
@@ -209,6 +214,7 @@ export default function MyTasks() {
           {byGroup.map(({ g, items: list }) => (
             <div key={g} className="card overflow-hidden">
               <button
+                aria-expanded={!collapsed[g]}
                 onClick={() => setCollapsed((c) => ({ ...c, [g]: !c[g] }))}
                 className="flex w-full items-center gap-2 border-b border-slate-100 bg-slate-50/60 px-4 py-2.5 text-left"
               >
@@ -225,7 +231,7 @@ export default function MyTasks() {
                     return (
                       <div key={t._id} className="group flex flex-wrap items-center gap-2 px-3 py-2.5 hover:bg-slate-50 sm:flex-nowrap sm:gap-3 sm:px-4">
                         <input type="checkbox" aria-label={`${actions.label} ${t.key}`} title={actions.label} className="form-checkbox h-4 w-4 rounded text-blue-600" checked={t.status === 'done'} disabled={!actions.nextStatus || busyIds.has(t._id)} onChange={() => toggleDone(t)} />
-                        <span className="w-16 shrink-0 font-mono text-label-md text-slate-400">{t.key}</span>
+                        <span className="w-16 shrink-0 font-mono text-label-md text-slate-500">{t.key}</span>
                         <button
                           className="order-first w-full min-w-0 truncate text-left text-body-md text-slate-900 hover:text-blue-700 sm:order-none sm:w-auto sm:flex-1"
                           onClick={() => {

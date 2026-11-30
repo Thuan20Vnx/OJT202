@@ -6,7 +6,7 @@
   @apply relative inline-flex h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3.5 text-label-lg font-semibold transition-all duration-200 ease-out active:scale-[0.96] disabled:pointer-events-none disabled:opacity-50;
 }
 @utility input {
-  @apply h-[38px] w-full rounded-lg border border-slate-200 bg-white px-3 text-body-md text-slate-800 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-[3px] focus:ring-blue-600/10 disabled:bg-slate-50 disabled:text-slate-500;
+  @apply h-[38px] w-full rounded-lg border border-slate-200 bg-white px-3 text-body-md text-slate-800 placeholder:text-slate-500 focus:border-blue-600 focus:outline-none focus:ring-[3px] focus:ring-blue-600/10 disabled:bg-slate-50 disabled:text-slate-500;
 }
 @utility input-error {
   @apply border-rose-500 focus:border-rose-500 focus:ring-rose-500/10;
@@ -86,7 +86,7 @@
     @apply inline-flex h-[22px] items-center gap-1 whitespace-nowrap rounded-md border px-2 text-label-sm;
   }
   .section-label {
-    @apply text-label-sm uppercase tracking-wider text-slate-400;
+    @apply text-label-sm uppercase tracking-wider text-slate-600;
   }
   .nav-item {
     @apply flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-label-lg text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900;
@@ -107,7 +107,7 @@
     @apply bg-blue-600 text-white hover:bg-blue-600;
   }
   .table-th {
-    @apply whitespace-nowrap px-4 py-2.5 text-left text-label-sm uppercase tracking-wider text-slate-400;
+    @apply whitespace-nowrap px-4 py-2.5 text-left text-label-sm uppercase tracking-wider text-slate-600;
   }
   .table-td {
     @apply px-4 py-3 align-middle text-body-sm;

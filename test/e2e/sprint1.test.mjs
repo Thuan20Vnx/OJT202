@@ -72,6 +72,22 @@ async function status(page, name) {
   await expect(page.getByRole('button', { name: 'Đổi trạng thái công việc' })).toContainText(name);
 }
 
+async function textContrast(locator, pseudo = null) {
+  return locator.evaluate((el, pseudo) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 1;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    const rgba = (color) => { ctx.clearRect(0, 0, 1, 1); ctx.fillStyle = color; ctx.fillRect(0, 0, 1, 1); return [...ctx.getImageData(0, 0, 1, 1).data]; };
+    let surface = el;
+    while (surface && rgba(getComputedStyle(surface).backgroundColor)[3] !== 255) surface = surface.parentElement;
+    const background = surface ? getComputedStyle(surface).backgroundColor : '#fff';
+    const foreground = getComputedStyle(el, pseudo).color;
+    const luminance = (color) => rgba(color).slice(0, 3).map((n) => { const v = n / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }).reduce((sum, n, i) => sum + n * [0.2126, 0.7152, 0.0722][i], 0);
+    const [bright, dark] = [luminance(foreground), luminance(background)].sort((a, b) => b - a);
+    return { foreground, background, ratio: (bright + 0.05) / (dark + 0.05) };
+  }, pseudo);
+}
+
 test('Đồ án: lập Sprint, ghi giờ, giảng viên xem đóng góp và tải báo cáo', { timeout: 90000 }, async () => {
   const owner = await context();
   const student = await context();
@@ -364,6 +380,18 @@ test('Như Sprint 2–4: My Tasks, comment retry/mention, nguồn tài liệu AI
     assert.equal(taskRes.status(), 201);
     const task = (await taskRes.json()).task;
     await page.goto('/my-tasks');
+    const priorityFilter = page.getByRole('combobox', { name: 'Ưu tiên', exact: true });
+    await priorityFilter.focus();
+    await priorityFilter.press('ArrowDown');
+    const listId = await priorityFilter.getAttribute('aria-controls');
+    await expect(page.locator(`[id="${listId}"]`)).toHaveAttribute('role', 'listbox');
+    await priorityFilter.press('ArrowDown');
+    const activeOption = await priorityFilter.getAttribute('aria-activedescendant');
+    await expect(page.locator(`[id="${activeOption}"]`)).toHaveAttribute('role', 'option');
+    await priorityFilter.press('Enter');
+    await expect(priorityFilter).toBeFocused();
+    await expect(priorityFilter).toHaveAttribute('aria-expanded', 'false');
+    await page.getByRole('button', { name: 'Bỏ bộ lọc Ưu tiên', exact: true }).click();
     await page.getByRole('textbox', { name: 'Tìm công việc', exact: true }).fill('Nhu kiểm thử');
     await expect(page.getByRole('button', { name: task.title, exact: true })).toBeVisible();
     await page.getByRole('button', { name: task.title, exact: true }).click();
@@ -408,6 +436,23 @@ test('Như Sprint 2–4: My Tasks, comment retry/mention, nguồn tài liệu AI
     await page.goto('/my-tasks');
     await expect(page.getByRole('button', { name: task.title, exact: true })).toBeVisible();
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
+    const contrast = {};
+    for (const theme of ['light', 'dark']) {
+      if (theme === 'dark') {
+        await page.getByRole('button', { name: 'Chuyển chế độ sáng/tối' }).click();
+        await expect(page.locator('html')).toHaveClass(/dark/);
+        await expect.poll(() => page.locator('.card').first().evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(20, 30, 48)');
+      }
+      contrast[theme] = {
+        label: await textContrast(page.locator('.section-label').first()),
+        placeholder: await textContrast(page.getByRole('textbox', { name: 'Tìm công việc', exact: true }), '::placeholder'),
+      };
+      for (const result of Object.values(contrast[theme])) assert.ok(result.ratio >= 4.5, `${theme} text contrast ${JSON.stringify(result)}`);
+      await page.screenshot({ path: path.join(artifacts, `nhu-my-tasks-${theme}.png`), fullPage: true });
+    }
+    await page.getByRole('button', { name: 'Chuyển chế độ sáng/tối' }).click();
+    await expect(page.locator('html')).not.toHaveClass(/dark/);
+    await fs.writeFile(path.join(artifacts, 'nhu-text-contrast.json'), JSON.stringify(contrast, null, 2));
     await page.screenshot({ path: path.join(artifacts, 'nhu-my-tasks-mobile.png'), fullPage: true });
     await page.goto('/documents');
     await expect(page.getByRole('button', { name: doc.name, exact: true })).toBeVisible();

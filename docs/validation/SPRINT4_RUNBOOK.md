@@ -89,7 +89,7 @@ Trong `uat-input.json`, mỗi participant: id P01–P06, `relationship` external
 
 Mỗi trial: `participant`, `scenario` S1–S5, `build` đúng snapshot, `success`, `assisted`, `durationMs>0`, `errors` nguyên không âm, `observer` khác participant, `actual`, `issueIds`. Đúng 6×5=30 tổ hợp không trùng. Assisted không được tính thành hoàn thành không trợ giúp. Kết quả thiếu giữ rate=null và mẫu số kế hoạch 30; >=27/30 mới đạt mục tiêu.
 
-5 kịch bản theo [protocol của Như](NHU_EVALUATION_UAT.md): S1 tạo/giao/tìm việc; S2 Member Review, PM Done/reopen; S3 comment/mention/tài liệu; S4 AI preview/sửa/duyệt/report; S5 Q&A/citation/thiếu nguồn/quyền.
+5 kịch bản UAT: S1 tạo/giao/tìm việc; S2 Member Review, PM Done/reopen; S3 comment/mention/tài liệu; S4 AI preview/sửa/duyệt/report; S5 Q&A/citation/thiếu nguồn/quyền.
 
 `comparisons`: mỗi người một cặp `manualMs`, `aiMs`, `manualErrors`, `aiErrors`, `manualQuality`/`aiQuality` 0..1, `rubricVersion`, `manualDataset`, `aiDataset`, `build`. Ba người manual A trước/AI B sau, ba người AI A trước/manual B sau. Cùng rubric; báo hai median, mục tiêu giảm thời gian >=30% và không giảm chất lượng/tăng median lỗi. Thiếu cặp hoặc lệch thiết kế không tính lợi ích.
 
