@@ -4115,3 +4115,103 @@ describe('Hiệp – U024: Kiểm chứng tích hợp luồng AI & cộng tác n
     assert.equal(validRes.status, 200);
   });
 });
+
+// =============================================================================
+// Hiệp – U030: Bảo mật và kiểm thử phân quyền ngăn lộ dữ liệu giữa nhóm (Sprint 4)
+// =============================================================================
+describe('Hiệp – U030: Bảo mật và kiểm thử phân quyền ngăn lộ dữ liệu giữa nhóm', () => {
+  test('ngăn lộ dữ liệu chéo giữa các nhóm (Cross-Workspace & IDOR): trả 404 cả hai chiều', async () => {
+    const { owner: ownerA, ws: wsA, pid: pidA, create: createA } = await permissionFixture();
+    const taskA = await createA({ title: 'Tài nguyên mật Nhóm A' });
+    const docA = await ownerA.post(`/projects/${pidA}/documents`, { name: 'Tài liệu A', content: 'Nội dung mật A' });
+    assert.equal(docA.status, 201);
+
+    // Tạo Nhóm B độc lập hoàn toàn
+    const userB = new Client();
+    const emailB = `tenant-b-${++fixtureNumber}@test.vn`;
+    assert.equal((await userB.post('/auth/register', { name: 'Tenant B', email: emailB, password: 'Password@2026', acceptTerms: true })).status, 201);
+    const mailB = await db.prisma.outbox.findFirst({ where: { to: emailB } });
+    await userB.post('/auth/verify-email', { token: new URL(mailB.link).searchParams.get('token') });
+    const wsBRes = await userB.post('/workspaces', { name: `Workspace B ${fixtureNumber}` });
+    assert.equal(wsBRes.status, 201);
+    const wsB = wsBRes.data.workspace._id;
+    const pidBRes = await userB.post(`/workspaces/${wsB}/projects`, { name: 'Dự án mật Nhóm B' });
+    assert.equal(pidBRes.status, 201);
+    const pidB = pidBRes.data.project._id;
+    const taskBRes = await userB.post(`/projects/${pidB}/tasks`, { title: 'Việc bí mật Nhóm B' });
+    assert.equal(taskBRes.status, 201);
+    const taskB = taskBRes.data.task;
+
+    // Owner Nhóm A thử truy cập / sửa dữ liệu Nhóm B -> bị chặn 404
+    assert.equal((await ownerA.get(`/workspaces/${wsB}`)).status, 404);
+    assert.equal((await ownerA.get(`/projects/${pidB}`)).status, 404);
+    assert.equal((await ownerA.get(`/tasks/${taskB._id}`)).status, 404);
+    assert.equal((await ownerA.patch(`/tasks/${taskB._id}`, { title: 'Ghi đè trái phép', version: taskB.version })).status, 404);
+    assert.equal((await ownerA.get(`/projects/${pidB}/ai/sources`)).status, 404);
+
+    // User Nhóm B thử truy cập dữ liệu Nhóm A -> bị chặn 404
+    assert.equal((await userB.get(`/workspaces/${wsA}/activity`)).status, 404);
+    assert.equal((await userB.get(`/projects/${pidA}`)).status, 404);
+    assert.equal((await userB.get(`/tasks/${taskA._id}`)).status, 404);
+    assert.equal((await userB.get(`/documents/${docA.data.document._id}`)).status, 404);
+    assert.equal((await userB.post(`/projects/${pidA}/ai/ask`, { question: 'Đọc trộm dữ liệu A?' })).status, 404);
+  });
+
+  test('System Admin không thuộc workspace/dự án vẫn nhận 404, không vượt rào ACL', async () => {
+    const { ws, pid, create } = await permissionFixture();
+    const task = await create({ title: 'Task nội bộ cần bảo vệ' });
+    const sysAdmin = await new Client().login('admin@taskflow.local');
+
+    assert.equal((await sysAdmin.get(`/projects/${pid}`)).status, 404);
+    assert.equal((await sysAdmin.get(`/tasks/${task._id}`)).status, 404);
+    assert.equal((await sysAdmin.get(`/workspaces/${ws}/activity`)).status, 404);
+    assert.equal((await sysAdmin.get(`/projects/${pid}/ai/sources`)).status, 404);
+  });
+
+  test('chống CSRF và Origin giả mạo: chặn 403 trước khi tạo dữ liệu', async () => {
+    const { owner, pid } = await permissionFixture();
+    const cookieHeader = Object.entries(owner.cookies).map(([k, v]) => `${k}=${v}`).join('; ');
+    const beforeCount = await db.prisma.task.count({ where: { project: pid } });
+
+    // 1. Thiếu header chống CSRF (x-taskflow)
+    const noHeader = await fetch(`${base}/projects/${pid}/tasks`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', cookie: cookieHeader },
+      body: JSON.stringify({ title: 'CSRF không header' }),
+    });
+    assert.equal(noHeader.status, 403);
+
+    // 2. Có header nhưng Origin không thuộc CLIENT_URL
+    const badOrigin = await fetch(`${base}/projects/${pid}/tasks`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-taskflow': '1', origin: 'https://evil-attacker.invalid', cookie: cookieHeader },
+      body: JSON.stringify({ title: 'CSRF sai origin' }),
+    });
+    assert.equal(badOrigin.status, 403);
+    assert.equal(await db.prisma.task.count({ where: { project: pid } }), beforeCount);
+  });
+
+  test('chặn NUL byte (%00) và ký tự UTF-16 lỗi ở đường dẫn/query (trả 400 thay vì 500)', async () => {
+    const owner = await new Client().login('mai.anh@nhom24.edu.vn');
+    const badPath = await owner.get('/tasks/id%00bad');
+    assert.equal(badPath.status, 400);
+
+    const badQuery = await owner.get('/tasks?q=test%00inject');
+    assert.equal(badQuery.status, 400);
+
+    const badSurrogate = await owner.get('/tasks?q=%D800');
+    assert.equal(badSurrogate.status, 400);
+  });
+
+  test('đăng xuất thu hồi phiên ngay lập tức: token cũ bị chặn 401 ở cả /me và /auth/refresh', async () => {
+    const c = await new Client().login('hiep@nhom24.edu.vn');
+    const oldCookies = { ...c.cookies };
+    assert.equal((await c.get('/me')).status, 200);
+    assert.equal((await c.post('/auth/logout')).status, 200);
+
+    const replay = new Client();
+    replay.cookies = oldCookies;
+    assert.equal((await replay.get('/me')).status, 401);
+    assert.equal((await replay.post('/auth/refresh')).status, 401);
+  });
+});
