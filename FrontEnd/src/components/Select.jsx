@@ -29,8 +29,6 @@ const MAX_H = 288;
  */
 export default function Select({ value, onChange, children, className = 'input', disabled, title, id, 'aria-label': ariaLabel }) {
   useI18n();
-  useI18n();
-  useI18n();
   const options = collectOptions(children);
   const selectedIdx = options.findIndex((o) => o.value === String(value ?? ''));
   const selected = options[selectedIdx];
@@ -141,6 +139,7 @@ export default function Select({ value, onChange, children, className = 'input',
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
+        aria-activedescendant={open && active >= 0 ? `${listId}-${active}` : undefined}
         aria-label={ariaLabel}
         onClick={() => (open ? close() : openMenu())}
         onKeyDown={onKeyDown}
@@ -166,7 +165,8 @@ export default function Select({ value, onChange, children, className = 'input',
             ref={list}
             id={listId}
             role="listbox"
-            aria-activedescendant={active >= 0 ? `${listId}-${active}` : undefined}
+            aria-labelledby={id || undefined}
+            aria-label={!id ? (ariaLabel || selected?.label) : undefined}
             style={{ position: 'fixed', left: pos.left, top: pos.top, bottom: pos.bottom, minWidth: pos.minWidth, maxHeight: pos.maxHeight, transformOrigin: pos.up ? 'bottom' : 'top' }}
             className="animate-pop-in scroll-thin z-[200] overflow-y-auto rounded-lg border border-slate-200 bg-white p-1 shadow-pop"
           >

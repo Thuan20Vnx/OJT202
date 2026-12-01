@@ -18,7 +18,7 @@ Mẫu lời mời để điều phối viên gửi sau khi thống nhất lịch
 | S2 | Member gửi Review; PM duyệt Done rồi mở lại | Member không tự Done; completedAt xuất hiện khi Done và xóa khi reopen; remaining nhập lại đúng |
 | S3 | Hai vai trò bình luận, @mention; Member tải/sửa TXT; Viewer đọc | Realtime đúng dự án; tải đúng byte; Viewer không sửa/tải lên; ngoài nhóm không đọc file |
 | S4 | PM tạo nháp AI với yêu cầu dưới đây, sửa/chọn rồi duyệt; tạo báo cáo và mở nguồn | Chưa duyệt chưa có task; duyệt lại không nhân bản; số liệu/nguồn đúng và AI có nhãn |
-| S5 | Member giao câu hỏi mã xác nhận cho agent trên máy, mở citation trong Lịch sử hỏi đáp; hỏi ngoài nguồn; Viewer thử giao câu hỏi | Có mã/citation đúng; thiếu nguồn thì agent nói chưa ghi nhận, không bịa; Viewer bị chặn; citation ngoài dự án bị bỏ |
+| S5 | Member giao câu hỏi mã xác nhận cho agent trên máy, mở citation trong Lịch sử hỏi đáp; hỏi ngoài nguồn; Viewer giao một câu hỏi rồi thử đổi trạng thái task qua agent; Member mở Lịch sử hỏi đáp | Có mã/citation đúng; thiếu nguồn thì agent nói chưa ghi nhận, không bịa; Viewer hỏi được nhưng câu trả lời chỉ nằm trong lịch sử riêng của Viewer (Member không thấy); Viewer không đổi được task, không tạo được nháp kế hoạch/biên bản; citation ngoài dự án bị bỏ |
 
 S5 cần agent thật (mục dưới). Nếu buổi UAT không có máy cài agent, ghi S5 là không thực hiện được kèm lý do, không thay bằng gọi API trực tiếp và không tính vào 30 lượt.
 
@@ -43,7 +43,7 @@ Thời gian S5 gồm cả thời gian agent chạy; ghi tên agent và model và
 
 Mỗi lượt ghi `participant`, `scenario`, `build`, `success`, `assisted`, `durationMs`, `errors`, `observer`, `actual`, `issueIds`. Thời gian từ nhận đề đến hoàn tất; ghi lỗi và thao tác trợ giúp ngay, không xóa lượt thất bại. Có trợ giúp thì không tính vào thành công không hỗ trợ. 30 lượt đủ mới tính tỷ lệ; cần ít nhất 27/30 và không còn lỗi critical/high chưa retest độc lập.
 
-Đăng ký kết quả vào `uat-observations.json` do phiên sinh ra. Mẫu schema/đánh giá chi tiết: [NHU_EVALUATION_UAT](../validation/NHU_EVALUATION_UAT.md). Chấm bằng `npm run validate:uat -- --input <thư-mục-phiên>/uat-observations.json --out <thư-mục-kết-quả-mới>`. Không chỉnh `build` cũ để làm kết quả trông như thuộc build mới.
+Đăng ký kết quả vào `uat-observations.json` do phiên sinh ra. Mẫu schema/đánh giá chi tiết: [quy trình UAT](../validation/SPRINT4_RUNBOOK.md#u032-dữ-liệu-uat-và-đối-chứng). Chấm bằng `npm run validate:uat -- --input <thư-mục-phiên>/uat-observations.json --out <thư-mục-kết-quả-mới>`. Không chỉnh `build` cũ để làm kết quả trông như thuộc build mới.
 
 ## So sánh cặp A/B
 

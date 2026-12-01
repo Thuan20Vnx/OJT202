@@ -47,6 +47,17 @@ export async function securityMatrix(fixture, kit, out) {
     });
     check(`socket-join-${role}`, 'socket', role, role === 'anonymous' ? 'unauthorized' : canRead, joined);
   }
+  // Kéo thả theo vị trí (6e80683, 29/11): beforeTask chỉ được là việc cùng cột của đúng dự án.
+  // Mốc ngoài dự án trả 409 như vị trí đã đổi, không dời thẻ và không lộ dữ liệu dự án kia.
+  const moveTarget = await fixture.db.prisma.task.findUnique({ where: { id: project.taskIds[1] }, select: { status: true, order: true, version: true } });
+  const foreignTask = kit.dataset.slots[4].projects[0].taskIds[0];
+  const moveBody = (beforeTask) => ({ status: moveTarget.status, beforeTask, version: moveTarget.version });
+  for (const [role, expected] of [['viewer', 403], ['outsider', 404], ['anonymous', 401]]) {
+    check(`task-move-${role}`, 'task', role, expected, (await clients[role].request('POST', `/api/tasks/${project.taskIds[1]}/move`, moveBody(null))).status);
+  }
+  const foreignMove = await clients.pm.request('POST', `/api/tasks/${project.taskIds[1]}/move`, moveBody(foreignTask));
+  const afterMove = await fixture.db.prisma.task.findUnique({ where: { id: project.taskIds[1] }, select: { order: true, version: true } });
+  check('task-move-foreign-before-pm', 'task', 'pm', { status: 409, unchanged: true, leaked: false }, { status: foreignMove.status, unchanged: afterMove.order === moveTarget.order && afterMove.version === moveTarget.version, leaked: JSON.stringify(foreignMove.data).includes(foreignTask) });
   for (const [id, headers] of [['missing-header', { cookie: cookie(clients.pm) }], ['foreign-origin', { cookie: cookie(clients.pm), 'x-taskflow': '1', origin: 'https://attacker.invalid' }]]) {
     const response = await fetch(`${fixture.base}/api/projects/${project.id}/tasks`, { method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: JSON.stringify({ title: 'CSRF must not create' }) });
     check(`csrf-${id}`, 'csrf', 'pm', 403, response.status);
@@ -114,8 +125,16 @@ export async function securityMatrix(fixture, kit, out) {
       check(`mcp-search-scope-${role}`, 'mcp', role, { results: true, sameProject: true, foreignSecret: false }, { results: owners.length > 0, sameProject: owners.every((owner) => owner === project.id), foreignSecret: JSON.stringify(search.data).includes('S4_OTHER_TENANT_SECRET') });
     }
     const answer = await bearer(token, 'POST', `${mcp}/answers`, { question: 'Mã xác nhận là gì?', answer: 'Theo tài liệu dự án [1].', citations: [{ ref: `document:${other.documentId}:1` }] });
-    check(`mcp-answer-${role}`, 'mcp', role, ['pm', 'member'].includes(role) ? 201 : canRead ? 403 : 404, answer.status);
+    // Từ c253e59 (17/11): hỏi đáp chỉ lưu vào lịch sử riêng của người hỏi nên Viewer cũng được hỏi (assertAsk);
+    // người không thuộc dự án vẫn 404. Ghi/duyệt (plan, complete) vẫn bị chặn với Viewer ở hai ca dưới.
+    check(`mcp-answer-${role}`, 'mcp', role, canRead ? 201 : 404, answer.status);
     if (answer.status === 201) check(`mcp-answer-foreign-citation-dropped-${role}`, 'mcp', role, { citations: 0, dropped: 1 }, { citations: answer.data.citations, dropped: answer.data.dropped });
+    if (role === 'viewer' && answer.status === 201) {
+      // Lịch sử hỏi đáp riêng: Member cùng dự án không mở được cuộc hỏi đáp của Viewer, cũng không thấy trong danh sách.
+      const peek = await clients.member.request('GET', `/api/ai/conversations/${answer.data.conversationId}`);
+      const listed = await clients.member.request('GET', `/api/projects/${project.id}/ai/conversations`);
+      check('mcp-answer-viewer-private', 'mcp', 'member', { status: 404, listed: false }, { status: peek.status, listed: (listed.data?.conversations || []).some((c) => c.id === answer.data.conversationId) });
+    }
     // assertManage chạy trước kiểm dữ liệu: PM nhận lỗi dữ liệu, người khác nhận lỗi quyền.
     check(`mcp-plan-${role}`, 'mcp', role, role === 'pm' ? 400 : canRead ? 403 : 404, (await bearer(token, 'POST', `${mcp}/plans`, {})).status);
     check(`mcp-complete-${role}`, 'mcp', role, ['pm', 'member'].includes(role) ? 200 : canRead ? 403 : 404, (await bearer(token, 'POST', `${mcp}/tasks/complete`, { tasks: [{ taskId: 'XX-999999', evidence: 'Không có việc này' }] })).status);

@@ -13,7 +13,7 @@ process.env.MAIL_MODE = 'outbox';
 process.env.DATABASE_URL = '';
 const uploads = await fs.mkdtemp(path.join(os.tmpdir(), 'taskflow-sprint1-'));
 process.env.UPLOAD_DIR = uploads;
-process.env.GEMINI_API_KEY = '';
+process.env.AI_PROVIDER_ORDER = 'local';
 const { createApp: createAiApp } = await import('../../AIService/src/app.js');
 const aiServer = http.createServer(createAiApp());
 await new Promise((resolve) => aiServer.listen(0, '127.0.0.1', resolve));
@@ -71,6 +71,126 @@ async function status(page, name) {
   await page.getByRole('menuitem', { name, exact: true }).click();
   await expect(page.getByRole('button', { name: 'Đổi trạng thái công việc' })).toContainText(name);
 }
+
+async function textContrast(locator, pseudo = null) {
+  return locator.evaluate((el, pseudo) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 1;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    const rgba = (color) => { ctx.clearRect(0, 0, 1, 1); ctx.fillStyle = color; ctx.fillRect(0, 0, 1, 1); return [...ctx.getImageData(0, 0, 1, 1).data]; };
+    let surface = el;
+    while (surface && rgba(getComputedStyle(surface).backgroundColor)[3] !== 255) surface = surface.parentElement;
+    const background = surface ? getComputedStyle(surface).backgroundColor : '#fff';
+    const foreground = getComputedStyle(el, pseudo).color;
+    const luminance = (color) => rgba(color).slice(0, 3).map((n) => { const v = n / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }).reduce((sum, n, i) => sum + n * [0.2126, 0.7152, 0.0722][i], 0);
+    const [bright, dark] = [luminance(foreground), luminance(background)].sort((a, b) => b - a);
+    return { foreground, background, ratio: (bright + 0.05) / (dark + 0.05) };
+  }, pseudo);
+}
+
+test('Đồ án: lập Sprint, ghi giờ, giảng viên xem đóng góp và tải báo cáo', { timeout: 90000 }, async () => {
+  const owner = await context();
+  const student = await context();
+  const mentor = await context();
+  const errorsBefore = errors.length;
+  const headers = { 'x-taskflow': '1' };
+  const ws = seed.workspace.id;
+  const sprintName = 'Sprint nghiệm thu';
+  try {
+    await login(owner.page, 'mai.anh@nhom24.edu.vn');
+    const createProject = async (name, keyPrefix) => {
+      const response = await owner.ctx.request.post(`/api/v1/workspaces/${ws}/projects`, {
+        headers, data: { name, keyPrefix, members: [seed.users.nhu.id] },
+      });
+      assert.equal(response.status(), 201, await response.text());
+      return (await response.json()).project;
+    };
+    const project = await createProject('Đồ án thử Sprint', 'UAT');
+    const other = await createProject('Đồ án đối chiếu', 'CMP');
+    const role = await owner.ctx.request.patch(`/api/v1/workspaces/${ws}/members/${seed.users.linh.id}`, {
+      headers, data: { isMentor: true },
+    });
+    assert.equal(role.status(), 200, await role.text());
+
+    const selectProject = async (page, id, url) => {
+      await page.evaluate(({ ws, id }) => {
+        localStorage.setItem('tf_ws', ws);
+        localStorage.setItem('tf_project', id);
+      }, { ws, id });
+      await page.goto(url);
+    };
+    const page = owner.page;
+    await selectProject(page, project._id, '/sprints');
+    await page.getByRole('button', { name: 'Tạo Sprint' }).click();
+    const sprintForm = page.getByRole('dialog', { name: 'Tạo Sprint' });
+    await sprintForm.getByLabel('Tên Sprint').fill(sprintName);
+    await sprintForm.getByLabel('Ngày bắt đầu').fill('2026-11-02');
+    await sprintForm.getByLabel('Ngày kết thúc').fill('2026-11-15');
+    await sprintForm.getByRole('button', { name: 'Lưu Sprint' }).click();
+    const sprintCard = page.locator('section').filter({ has: page.getByRole('heading', { name: new RegExp(sprintName) }) });
+    await sprintCard.getByRole('button', { name: 'Bắt đầu', exact: true }).click();
+    await expect(sprintCard.getByText('Đang chạy')).toBeVisible();
+
+    const taskResponse = await owner.ctx.request.post(`/api/v1/projects/${project._id}/tasks`, {
+      headers, data: { title: 'Kiểm thử nộp báo cáo', assignee: seed.users.nhu.id, estimateHours: 5 },
+    });
+    assert.equal(taskResponse.status(), 201, await taskResponse.text());
+    const { task } = await taskResponse.json();
+    assert.equal(task.sprint, sprintName);
+    await login(student.page, 'nhu@nhom24.edu.vn');
+    await selectProject(student.page, project._id, `/board?task=${task._id}`);
+    const detail = student.page.getByRole('dialog', { name: 'Chi tiết công việc' });
+    await detail.getByRole('button', { name: /Tiến độ & cộng tác/ }).click();
+    await detail.getByRole('button', { name: 'Nhật ký hằng ngày' }).click();
+    await detail.getByLabel('Giờ đã làm trong ngày').fill('2');
+    await detail.getByLabel('Giờ còn lại của tôi').fill('3');
+    await detail.getByLabel('Tiến độ task (%)').fill('40');
+    await detail.getByLabel('Đã làm được gì?').fill('Đã chạy bộ kiểm thử báo cáo');
+    await detail.getByRole('button', { name: 'Lưu nhật ký' }).click();
+    await expect(detail.getByText('Đã chạy bộ kiểm thử báo cáo', { exact: true })).toBeVisible();
+
+    await login(mentor.page, 'khanh.linh@nhom24.edu.vn');
+    await mentor.page.goto('/mentoring');
+    const card = mentor.page.locator('article').filter({ has: mentor.page.getByRole('heading', { name: project.name, exact: true }) });
+    await card.getByRole('button', { name: 'Đóng góp', exact: true }).click();
+    const filter = mentor.page.getByRole('combobox', { name: 'Phạm vi' });
+    await expect(mentor.page.getByText(/Tổng 2 giờ đã ghi trên 1 công việc/)).toBeVisible();
+    await filter.click();
+    await mentor.page.getByRole('option', { name: sprintName, exact: true }).click();
+    await expect(filter).toContainText(sprintName);
+    const csv = mentor.page.waitForEvent('download');
+    await mentor.page.getByRole('button', { name: 'Xuất CSV' }).click();
+    const csvFile = await csv;
+    assert.equal(csvFile.suggestedFilename(), 'dong-gop-thanh-vien.csv');
+    assert.match(await fs.readFile(await csvFile.path(), 'utf8'), /Giờ đã ghi/);
+
+    await mentor.page.getByRole('button', { name: other.name, exact: true }).click();
+    await expect(mentor.page).toHaveURL(/\/contributions$/);
+    await expect(filter).toContainText('Toàn dự án');
+    await expect(mentor.page.getByText(/Tổng 0 giờ đã ghi trên 0 công việc/)).toBeVisible();
+
+    const csvRoute = '**/contributions.csv';
+    await mentor.page.route(csvRoute, (route) => route.fulfill({ status: 503, json: { error: 'Tạm thời không xuất được CSV' } }));
+    await mentor.page.getByRole('button', { name: 'Xuất CSV' }).click();
+    await expect(mentor.page.getByText('Tạm thời không xuất được CSV')).toBeVisible();
+    await mentor.page.unroute(csvRoute);
+    const retry = mentor.page.waitForEvent('download');
+    await mentor.page.getByRole('button', { name: 'Xuất CSV' }).click();
+    assert.equal((await retry).suggestedFilename(), 'dong-gop-thanh-vien.csv');
+
+    await page.goto('/ai/report');
+    await page.getByRole('button', { name: 'Tạo báo cáo nháp' }).click();
+    const report = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Xuất tệp' }).click();
+    assert.match(await fs.readFile(await (await report).path(), 'utf8'), /Báo cáo/);
+    assert.deepEqual(errors.slice(errorsBefore), []);
+  } finally {
+    await owner.ctx.request.patch(`/api/v1/workspaces/${ws}/members/${seed.users.linh.id}`, {
+      headers, data: { isMentor: false },
+    });
+    await Promise.all([owner.ctx.close(), student.ctx.close(), mentor.ctx.close()]);
+  }
+});
 
 test('Lộc Sprint 3: báo cáo mở nguồn thật; quản trị lỗi/thử lại, khóa và mở tài khoản', { timeout: 120000 }, async () => {
   const owner = await context();
@@ -260,6 +380,18 @@ test('Như Sprint 2–4: My Tasks, comment retry/mention, nguồn tài liệu AI
     assert.equal(taskRes.status(), 201);
     const task = (await taskRes.json()).task;
     await page.goto('/my-tasks');
+    const priorityFilter = page.getByRole('combobox', { name: 'Ưu tiên', exact: true });
+    await priorityFilter.focus();
+    await priorityFilter.press('ArrowDown');
+    const listId = await priorityFilter.getAttribute('aria-controls');
+    await expect(page.locator(`[id="${listId}"]`)).toHaveAttribute('role', 'listbox');
+    await priorityFilter.press('ArrowDown');
+    const activeOption = await priorityFilter.getAttribute('aria-activedescendant');
+    await expect(page.locator(`[id="${activeOption}"]`)).toHaveAttribute('role', 'option');
+    await priorityFilter.press('Enter');
+    await expect(priorityFilter).toBeFocused();
+    await expect(priorityFilter).toHaveAttribute('aria-expanded', 'false');
+    await page.getByRole('button', { name: 'Bỏ bộ lọc Ưu tiên', exact: true }).click();
     await page.getByRole('textbox', { name: 'Tìm công việc', exact: true }).fill('Nhu kiểm thử');
     await expect(page.getByRole('button', { name: task.title, exact: true })).toBeVisible();
     await page.getByRole('button', { name: task.title, exact: true }).click();
@@ -282,15 +414,12 @@ test('Như Sprint 2–4: My Tasks, comment retry/mention, nguồn tài liệu AI
     const docRes = await ctx.request.post(`/api/projects/${project._id}/documents`, { headers, data: { name: 'Quy trình Sao Bắc', content: 'Mã nghiệm thu Sao Bắc là ORION742. Nhóm Sao Bắc chốt nghiệm thu vào thứ Sáu.' } });
     assert.equal(docRes.status(), 201);
     const doc = (await docRes.json()).document;
-    // Hỏi đáp trên web chỉ giao cho agent trên máy (CI không có agent): tạo câu trả lời qua API rồi mở từ Lịch sử
-    // để vẫn kiểm trích dẫn bấm được và mở đúng nguồn.
-    const askRes = await ctx.request.post(`/api/projects/${project._id}/ai/ask`, { headers, data: { question: 'Mã nghiệm thu Sao Bắc là gì?' } });
-    assert.equal(askRes.status(), 200);
     await page.goto('/ai/qa');
     await page.getByRole('button', { name: 'Giải thích', exact: true }).first().click();
     await expect(page.getByText(/Nguồn được đọc trực tiếp khi hỏi; chưa có chỉ mục tìm kiếm nền\./)).toBeVisible();
-    await expect(page.getByRole('textbox', { name: 'Câu hỏi về dự án' })).toBeVisible();
-    await page.getByRole('button').filter({ hasText: 'Mã nghiệm thu Sao Bắc là gì?' }).first().click();
+    await page.getByRole('textbox', { name: 'Câu hỏi về dự án' }).fill('Mã nghiệm thu Sao Bắc là gì?');
+    await page.getByRole('button', { name: 'Gửi qua AI của nhóm', exact: true }).click();
+    await expect(page.getByText(/Mã nghiệm thu Sao Bắc là ORION742/).first()).toBeVisible();
     await expect(page.getByRole('button').filter({ hasText: `${doc.name} · đoạn 1` })).toBeVisible();
     await page.screenshot({ path: path.join(artifacts, 'nhu-qa-citation.png'), fullPage: true });
     await page.getByRole('button').filter({ hasText: `${doc.name} · đoạn 1` }).click();
@@ -307,6 +436,23 @@ test('Như Sprint 2–4: My Tasks, comment retry/mention, nguồn tài liệu AI
     await page.goto('/my-tasks');
     await expect(page.getByRole('button', { name: task.title, exact: true })).toBeVisible();
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
+    const contrast = {};
+    for (const theme of ['light', 'dark']) {
+      if (theme === 'dark') {
+        await page.getByRole('button', { name: 'Chuyển chế độ sáng/tối' }).click();
+        await expect(page.locator('html')).toHaveClass(/dark/);
+        await expect.poll(() => page.locator('.card').first().evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(20, 30, 48)');
+      }
+      contrast[theme] = {
+        label: await textContrast(page.locator('.section-label').first()),
+        placeholder: await textContrast(page.getByRole('textbox', { name: 'Tìm công việc', exact: true }), '::placeholder'),
+      };
+      for (const result of Object.values(contrast[theme])) assert.ok(result.ratio >= 4.5, `${theme} text contrast ${JSON.stringify(result)}`);
+      await page.screenshot({ path: path.join(artifacts, `nhu-my-tasks-${theme}.png`), fullPage: true });
+    }
+    await page.getByRole('button', { name: 'Chuyển chế độ sáng/tối' }).click();
+    await expect(page.locator('html')).not.toHaveClass(/dark/);
+    await fs.writeFile(path.join(artifacts, 'nhu-text-contrast.json'), JSON.stringify(contrast, null, 2));
     await page.screenshot({ path: path.join(artifacts, 'nhu-my-tasks-mobile.png'), fullPage: true });
     await page.goto('/documents');
     await expect(page.getByRole('button', { name: doc.name, exact: true })).toBeVisible();
@@ -620,6 +766,46 @@ test('Như U009/U010: keyboard, API rollback, hai tab xung đột giữ draft v�
     assert.deepEqual(errors, []);
   } finally {
     await owner.ctx.close();
+  }
+});
+
+test('U010: kéo thẻ xuống cùng cột đúng vị trí, kể cả khi các vị trí cũ bị trùng', { timeout: 60000 }, async () => {
+  const { ctx, page } = await context();
+  try {
+    await login(page, 'mai.anh@nhom24.edu.vn');
+    const headers = { 'x-taskflow': '1' };
+    const response = await ctx.request.post(`/api/workspaces/${seed.workspace.id}/projects`, { headers, data: { name: 'TaskFlow kiểm thứ tự Kanban', keyPrefix: 'RANK' } });
+    assert.equal(response.status(), 201, await response.text());
+    const { project } = await response.json();
+    const ids = [];
+    for (const title of ['Thẻ A', 'Thẻ B', 'Thẻ C', 'Thẻ D']) {
+      const created = await ctx.request.post(`/api/projects/${project._id}/tasks`, { headers, data: { title } });
+      assert.equal(created.status(), 201, await created.text());
+      ids.push((await created.json()).task._id);
+    }
+    await db.prisma.task.updateMany({ where: { project: project._id }, data: { order: 0 } });
+    await page.evaluate(({ workspace, id }) => {
+      localStorage.setItem('tf_ws', workspace);
+      localStorage.setItem('tf_project', id);
+    }, { workspace: seed.workspace.id, id: project._id });
+    await page.goto('/board');
+    await page.getByRole('combobox', { name: 'Sắp xếp công việc' }).click();
+    await page.getByRole('option', { name: 'Thứ tự thủ công', exact: true }).click();
+    const ordered = [ids[1], ids[0], ids[2], ids[3]];
+    const allCards = page.locator('[data-card]');
+    await expect(allCards).toHaveCount(ids.length);
+    const move = page.waitForResponse((res) => res.url().endsWith(`/tasks/${ids[0]}/move`) && res.request().method() === 'POST');
+    await page.locator(`[data-card="${ids[0]}"] [draggable="true"]`).dragTo(page.locator(`[data-card="${ids[2]}"]`), {
+      sourcePosition: { x: 10, y: 6 }, targetPosition: { x: 10, y: 5 },
+    });
+    const moved = await move;
+    assert.equal(moved.status(), 200, await moved.text());
+    for (const [i, id] of ordered.entries()) await expect(allCards.nth(i)).toHaveAttribute('data-card', id);
+    await page.reload();
+    await expect(allCards).toHaveCount(ids.length);
+    for (const [i, id] of ordered.entries()) await expect(allCards.nth(i)).toHaveAttribute('data-card', id);
+  } finally {
+    await ctx.close();
   }
 });
 

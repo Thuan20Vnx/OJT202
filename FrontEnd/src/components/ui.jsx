@@ -299,7 +299,7 @@ export function Field({ label, required, error, hint, children, className = '' }
           {error}
         </span>
       ) : (
-        hint && <span className="mt-1 block text-label-md font-normal text-slate-400">{hint}</span>
+        hint && <span className="mt-1 block text-label-md font-normal text-slate-500">{hint}</span>
       )}
     </label>
   );

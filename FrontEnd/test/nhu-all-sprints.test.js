@@ -9,6 +9,7 @@ import { useDebouncedValue } from '../src/lib/hooks.js';
 import { CommentBox } from '../src/components/TaskDetailModal.jsx';
 import CapacityEditor from '../src/components/CapacityEditor.jsx';
 import MyTasks from '../src/pages/MyTasks.jsx';
+import Select from '../src/components/Select.jsx';
 import Qa from '../src/pages/ai/Qa.jsx';
 import { closeSocket } from '../src/lib/socket.js';
 
@@ -73,6 +74,23 @@ test('U011/U031: API lỗi không báo danh sách rỗng hoặc crash', async (t
   const tree = await mount(t, wrap(React.createElement(MyTasks)));
   assert.match(text(tree.root), /Không tải được công việc/);
   assert.doesNotMatch(text(tree.root), /Không có công việc nào khớp/);
+});
+
+test('U011: đổi workspace bỏ bộ lọc dự án cũ và giữ tên truy cập cho các ô lọc', async (t) => {
+  const get = t.mock.method(api, 'get', async () => ({ items: [], summary: {}, total: 0 }));
+  const screen = (wsId) => React.createElement(MemoryRouter, null,
+    React.createElement(AppCtx.Provider, { value: { wsId, me: { _id: 'me' }, projects: [{ _id: 'p-old', name: 'Dự án cũ' }], setProjectId() {} } }, React.createElement(MyTasks)));
+  const tree = await mount(t, screen('ws-old'));
+  const labels = tree.root.findAllByType(Select).slice(0, 5).map((n) => n.props['aria-label']);
+  assert.deepEqual(labels, ['Người nhận', 'Trạng thái', 'Ưu tiên', 'Hạn chót', 'Dự án']);
+  await act(() => tree.root.findByProps({ 'aria-label': 'Tìm công việc' }).props.onChange({ target: { value: 'high' } }));
+  assert.match(text(tree.root), /Tìm: high/);
+  await act(() => tree.root.findAllByType(Select).find((n) => n.props['aria-label'] === 'Dự án').props.onChange({ target: { value: 'p-old' } }));
+  assert.ok(get.mock.calls.some((c) => c.arguments[0].includes('project=p-old')));
+  await act(() => tree.update(screen('ws-new')));
+  const newRequests = get.mock.calls.map((c) => c.arguments[0]).filter((url) => url.includes('/workspaces/ws-new/my-tasks'));
+  assert.ok(newRequests.length > 0);
+  assert.ok(newRequests.every((url) => !url.includes('p-old')));
 });
 
 test('U025: dùng API thống kê nhỏ, lỗi nguồn/lịch sử hiện rõ, không giả số 0', async (t) => {

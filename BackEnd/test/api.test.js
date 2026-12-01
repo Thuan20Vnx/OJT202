@@ -17,7 +17,7 @@ const testUploads = await fs.mkdtemp(path.join(os.tmpdir(), 'taskflow-test-uploa
 process.env.UPLOAD_DIR = testUploads;
 
 // AIService thật (bộ AI nội bộ) trên cổng ngẫu nhiên – BackEnd gọi qua HTTP như khi chạy thật
-process.env.GEMINI_API_KEY = '';
+process.env.AI_PROVIDER_ORDER = 'local';
 const { createApp: createAiApp } = await import('../../AIService/src/app.js');
 const aiServer = http.createServer(createAiApp());
 await new Promise((r) => aiServer.listen(0, r));
@@ -912,6 +912,52 @@ describe('Nhật ký & xuất dữ liệu (U020)', () => {
 });
 
 describe('Hoàng Anh Sprint 3 — planner và nguồn cảnh báo', () => {
+  test('U021: trả đúng phiên bản của lần lưu khi một tab khác ghi tiếp trước response', { timeout: 10000 }, async (t) => {
+    const { owner, pid } = await permissionFixture();
+    const { data: { draft } } = await owner.post(`/projects/${pid}/ai/plan`, { goal: 'Xây dựng quy trình đăng ký' });
+    const route = `/ai/drafts/${draft._id}`, key = draft.items[0].key;
+    const firstCommitted = Promise.withResolvers();
+    const releaseFirst = Promise.withResolvers();
+    const transact = db.prisma.$transaction;
+    let first = true;
+    t.after(() => { db.prisma.$transaction = transact; releaseFirst.resolve(); });
+    db.prisma.$transaction = async (...args) => {
+      const delay = first;
+      first = false;
+      const result = await transact.apply(db.prisma, args);
+      if (delay) { firstCommitted.resolve(); await releaseFirst.promise; }
+      return result;
+    };
+    const firstResponse = owner.patch(route, { version: 1, items: [{ key, title: 'Bản A' }] });
+    await firstCommitted.promise;
+    const second = await owner.patch(route, { version: 2, items: [{ key, title: 'Bản B' }] });
+    releaseFirst.resolve();
+    const saved = await firstResponse;
+    assert.equal(second.status, 200);
+    assert.equal(second.data.draft.version, 3);
+    assert.equal(saved.status, 200);
+    assert.equal(saved.data.draft.version, 2);
+    assert.equal(saved.data.draft.items[0].title, 'Bản A');
+    assert.equal((await owner.patch(route, { version: saved.data.draft.version, items: [{ key, title: 'Sửa từ bản A' }] })).status, 409);
+  });
+
+  test('U021: không lưu mục kế hoạch thiếu mô tả, AC hay giờ; kiểm nháp cũ khi duyệt', async () => {
+    const { owner, pid } = await permissionFixture();
+    const { data: { draft } } = await owner.post(`/projects/${pid}/ai/plan`, { goal: 'Xây dựng quy trình đăng ký' });
+    const route = `/ai/drafts/${draft._id}`, key = draft.items[0].key;
+    for (const patch of [{ description: '   ' }, { acceptanceCriteria: [] }, { estimateHours: null }, { estimateHours: 0 }]) {
+      assert.equal((await owner.patch(route, { version: 1, items: [{ key, ...patch }] })).status, 400);
+    }
+    const stored = await db.prisma.aiDraft.findUniqueOrThrow({ where: { id: draft._id } });
+    assert.equal(stored.version, 1);
+    stored.items[0].acceptanceCriteria = [];
+    await db.prisma.aiDraft.update({ where: { id: draft._id }, data: { items: stored.items } });
+    assert.equal((await owner.post(`${route}/approve`, { version: 1 })).status, 400);
+    assert.equal(await db.prisma.task.count({ where: { project: pid } }), 0);
+    assert.equal((await owner.patch(route, { version: 1, items: [{ key, acceptanceCriteria: ['Đăng ký thành công sau xác minh email'] }] })).status, 200);
+    assert.equal((await owner.post(`${route}/approve`, { version: 2 })).status, 200);
+  });
+
   test('U021: nháp chưa tạo task/notification; patch CAS, chọn người thủ công và duyệt đúng một lần', async () => {
     const { owner, ws, pid } = await permissionFixture();
     const r = await owner.post(`/projects/${pid}/ai/plan`, { goal: 'Xây dựng quản lý công việc', maxHours: 12 });
@@ -1979,6 +2025,7 @@ describe('Lộc: phân quyền và nghiệp vụ bổ sung', () => {
   test('bản nháp AI không giao việc cho Viewer hoặc người bị gỡ trong lúc duyệt', async () => {
     const { owner, ws, pid } = await permissionFixture();
     assert.equal((await owner.patch(`/projects/${pid}/members/${seed.users.dat.id}`, { role: 'viewer' })).status, 200);
+    const validItem = { description: 'Công việc kiểm tra quyền giao việc', acceptanceCriteria: ['Chỉ giao người có quyền'], estimateHours: 4, selected: true };
     const draft = await db.prisma.aiDraft.create({
       data: {
         workspace: ws,
@@ -1986,9 +2033,9 @@ describe('Lộc: phân quyền và nghiệp vụ bổ sung', () => {
         user: seed.users.maianh.id,
         type: 'plan',
         items: [
-          { key: '1', title: 'Người sắp bị gỡ', selected: true, assignee: seed.users.nhu.id },
-          { key: '2', title: 'Viewer', selected: true, assignee: seed.users.linh.id },
-          { key: '3', title: 'Project Viewer', selected: true, assignee: seed.users.dat.id, estimateHours: 4 },
+          { ...validItem, key: '1', title: 'Người sắp bị gỡ', assignee: seed.users.nhu.id },
+          { ...validItem, key: '2', title: 'Viewer', assignee: seed.users.linh.id },
+          { ...validItem, key: '3', title: 'Project Viewer', assignee: seed.users.dat.id },
         ],
       },
     });
@@ -2006,6 +2053,7 @@ describe('Lộc: phân quyền và nghiệp vụ bổ sung', () => {
 
   test('bản nháp AI chứa tiêu đề sai bị chặn trước khi tạo task và audit', async () => {
     const { owner, ws, pid } = await permissionFixture();
+    const validItem = { description: 'Công việc kiểm tra tiêu đề', acceptanceCriteria: ['Tiêu đề hiển thị trong giới hạn'], estimateHours: 1, selected: true };
     const draft = await db.prisma.aiDraft.create({
       data: {
         workspace: ws,
@@ -2013,8 +2061,8 @@ describe('Lộc: phân quyền và nghiệp vụ bổ sung', () => {
         user: seed.users.maianh.id,
         type: 'plan',
         items: [
-          { key: '1', title: 'Hợp lệ', selected: true },
-          { key: '2', title: 'x'.repeat(201), selected: true },
+          { ...validItem, key: '1', title: 'Hợp lệ' },
+          { ...validItem, key: '2', title: 'x'.repeat(201) },
         ],
       },
     });

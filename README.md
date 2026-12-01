@@ -35,16 +35,12 @@ Kiểm tra lại Sprint 3 của Lộc trên bản hợp nhất main ngày 12/11/
 
 Bàn giao Sprint 3 của Nguyễn Bảo Lộc, rà soát lại đủ 11 nhiệm vụ ngày 07/11/2026: [kết quả mới nhất và hai lỗi risk đã sửa](docs/sprint3-loc/RECHECK_2026-11-07.md), [chi tiết tích hợp trước đó](docs/sprint3-loc/COMPLETION_2026-11-07.md), [kịch bản demo](docs/sprint3-loc/DEMO.md). Mã đã kiểm thử tại `5ac8b18`: 475/475 test, 13/13 E2E; nghiệm thu độc lập và CI/deploy remote cần bằng chứng riêng.
 
-Hướng dẫn cài mới trên PowerShell: [cài đặt và bàn giao](docs/design/INSTALL.md). Đối chiếu toàn bộ nhiệm vụ Hoàng Thị Hải Như: [phân công, thay đổi và giới hạn nghiệm thu](docs/NHU_ALL_SPRINTS_2026-10-29.md). Bộ thiết kế hiện tại: [SRS/quyền/workflow](docs/design/SRS.md), [ERD](docs/design/ERD.md), [OpenAPI](docs/design/openapi.json).
+Hướng dẫn cài mới trên PowerShell: [cài đặt và bàn giao](docs/design/INSTALL.md). Bộ thiết kế hiện tại: [SRS/quyền/workflow](docs/design/SRS.md), [ERD](docs/design/ERD.md), [OpenAPI](docs/design/openapi.json).
 
 Yêu cầu: Node.js ≥ 24.15.0 (backend chạy trực tiếp các module TypeScript).
 
 ```bash
-cd taskflow
-npm ci                                      # TypeScript và công cụ kiểm thử ở root
-npm run install:all
-cp BackEnd/.env.example BackEnd/.env        # rồi đổi JWT_SECRET
-cp AIService/.env.example AIService/.env
+npm run setup                               # cài từ lockfile và generate Prisma Client
 npm run dev                                 # chạy cả AIService + BackEnd + FrontEnd
 ```
 
@@ -52,6 +48,7 @@ npm run dev                                 # chạy cả AIService + BackEnd + 
 - Không cần cài PostgreSQL: khi `DATABASE_URL` để trống, API tự chạy PostgreSQL 17 nhúng (gói `embedded-postgres`, binary PostgreSQL thật) ở cổng `54329`. Dữ liệu dev lưu ở `BackEnd/.data/pg` nên khởi động lại không mất.
 - Mỗi lần khởi động, API tự áp dụng migration (`prisma migrate deploy`).
 - DB trống sẽ được seed dữ liệu demo của Nhóm 24 (`SEED_DEMO=true`).
+- Sau khi pull có thay đổi dependency hoặc Prisma schema, dừng phiên dev rồi chạy lại `npm run setup`. Cấu hình riêng của máy đặt trong các file `.env` theo hướng dẫn cài đặt.
 
 ### Hợp đồng Sprint 1
 
@@ -153,7 +150,7 @@ Xem/sửa dữ liệu trực quan: `npm --prefix BackEnd run db:studio` (Prisma 
 
 Cập nhật 30/10/2026: [bốn mốc ngày kế hoạch/thực tế của task](docs/TASK_DATES_2026-10-30.md). Ngày kết thúc kế hoạch tiếp tục dùng `dueDate` để lịch và nhắc hạn thống nhất.
 
-Frontend hỗ trợ chuyển dần sang TypeScript: entry ở `FrontEnd/src/main.tsx`, component JS/JSX cũ tiếp tục chạy. Kiểm tra với `npm --prefix FrontEnd run lint` và `npm --prefix FrontEnd run typecheck`; CI chạy cả hai. Báo cáo nhiệm vụ Như đến 28/10: [phân công, sửa đổi và minh chứng](docs/NHU_SPRINT1_2026-10-28.md).
+Frontend hỗ trợ chuyển dần sang TypeScript: entry ở `FrontEnd/src/main.tsx`, component JS/JSX cũ tiếp tục chạy. Kiểm tra với `npm --prefix FrontEnd run lint` và `npm --prefix FrontEnd run typecheck`; CI chạy cả hai.
 
 | Lệnh | Mô tả |
 |---|---|

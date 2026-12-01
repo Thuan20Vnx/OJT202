@@ -393,12 +393,42 @@ async function assertBlockersDone(blockedBy, tx) {
   throw badRequest(`Chưa thể Hoàn thành: đang chờ ${names}`, { code: 'BLOCKED', blockers: open.map((t) => t.key) });
 }
 
+function betweenOrders(previous, next) {
+  if (previous === undefined) return next === undefined ? Date.now() : next - 1000;
+  return next === undefined ? previous + 1000 : previous + (next - previous) / 2;
+}
+
+async function boardPosition(tx, task, status, { beforeTask, priorityOrder }) {
+  if (task.parent) throw badRequest('Chỉ sắp xếp công việc cấp cao nhất trên bảng Kanban');
+  const where = { project: task.project, status, parent: null, deletedAt: null, id: { not: task.id } };
+  const rows = await tx.task.findMany({ where, select: { id: true, order: true, priority: true }, orderBy: [{ order: 'asc' }, { number: 'asc' }] });
+  const lane = priorityOrder ? rows.filter((row) => row.priority === task.priority) : rows;
+  const index = beforeTask ? lane.findIndex((row) => row.id === beforeTask) : lane.length;
+  if (index < 0) throw conflict('Vị trí thả đã thay đổi. Hãy tải lại và kéo thẻ lần nữa.');
+  const previous = lane[index - 1], next = lane[index];
+  const order = betweenOrders(previous?.order, next?.order);
+  if (Number.isFinite(order) && (!previous || previous.order < order) && (!next || order < next.order)) return { order, rebalanced: false };
+
+  // Khôi phục khoảng cách giữa các vị trí cũ trùng nhau hoặc đã hết độ chính xác số thực.
+  const positions = new Map(rows.map((row, i) => [row.id, (i + 1) * 1000]));
+  await tx.$executeRaw`
+    WITH positions AS (
+      SELECT id, row_number() OVER (ORDER BY "order", number) * 1000 AS rank
+      FROM tasks WHERE project_id = ${task.project}::uuid AND status::text = ${status}
+        AND parent_task_id IS NULL AND deleted_at IS NULL AND id <> ${task.id}::uuid
+    )
+    UPDATE tasks AS task SET "order" = positions.rank, version = task.version + 1
+    FROM positions WHERE task.id = positions.id AND task."order" <> positions.rank
+  `;
+  return { order: betweenOrders(positions.get(previous?.id), positions.get(next?.id)), rebalanced: true };
+}
+
 /**
  * Cập nhật có kiểm tra version ngay trong câu UPDATE (… WHERE id = ? AND version = ?):
  * hai người cùng sửa thì người sau nhận 409 kèm bản mới để UI tải lại, không ghi đè lẫn nhau.
  */
-async function applyUpdate(req, before, project, patch, prepare) {
-  const { task, full } = await withWorkspaceLock(project.workspace, async (tx) => {
+async function applyUpdate(req, before, project, patch, prepare, move) {
+  const { task, full, rebalanced } = await withWorkspaceLock(project.workspace, async (tx) => {
     const access = await taskAccess(req.user.id, before.id, tx);
     assertWrite(access);
     if (access.task.version !== before.version) throw conflict(STALE_MSG, { task: await loadTask(before.id) });
@@ -414,6 +444,8 @@ async function applyUpdate(req, before, project, patch, prepare) {
     assertTaskStatus(access, patch.status, access.task.status);
     if (patch.status && !permissions.allowedStatuses.includes(patch.status)) throw forbidden('Chuyển trạng thái không hợp lệ');
     if (patch.status === 'done' && access.task.status !== 'done') await assertBlockersDone(access.task.blockedBy, tx);
+    const position = move && await boardPosition(tx, before, patch.status, move);
+    if (position) patch.order = position.order;
     if (patch.sprint && patch.sprint !== access.task.sprint && patch.sprint !== access.project.sprint?.name) await assertSprint(tx, access.project.id, patch.sprint);
     applyTaskDates(patch, access.task, req.user.timezone);
     if (patch.spentHours !== undefined && patch.spentHours !== access.task.spentHours) {
@@ -451,7 +483,7 @@ async function applyUpdate(req, before, project, patch, prepare) {
     // A read after commit could adopt another writer's version and silently
     // rebase an older client form onto that version.
     const [full] = await enrich([{ ...task }], null, null, tx);
-    return { task, full };
+    return { task, full, rebalanced: position?.rebalanced };
   });
 
   const notifications = [];
@@ -480,6 +512,7 @@ async function applyUpdate(req, before, project, patch, prepare) {
   ]);
   emitProject(task.project, 'task:changed', { task: full });
   if (parentFull) emitProject(task.project, 'task:changed', { task: parentFull });
+  if (rebalanced) await emitProject(task.project, 'board:refresh', {});
   if (patch.status && patch.status !== before.status) await emitProject(task.project, 'dependencies:changed', { taskId: task.id });
   return full;
 }
@@ -548,9 +581,13 @@ router.post('/tasks/:id/move', async (req, res) => {
   const access = await taskAccess(req.user.id, req.params.id);
   if (access.role === 'viewer') throw forbidden('Viewer không được kéo thả công việc');
   assertWrite(access);
-  const body = parse(z.object({ status: taskFields.status, order: z.number(), version: z.number().int() }), req.body);
+  const body = parse(z.object({
+    status: taskFields.status, version: z.number().int(), order: z.number().optional(),
+    beforeTask: z.uuid().nullable().optional(), priorityOrder: z.boolean().optional(),
+  }).refine((move) => (move.order !== undefined) !== (move.beforeTask !== undefined), 'Chọn vị trí thả hoặc gửi giá trị thứ tự'), req.body);
   if (body.version !== access.task.version) throw conflict('Công việc vừa được người khác cập nhật. Bảng đã được tải lại.', { task: await loadTask(access.task.id) });
-  const task = await applyUpdate(req, access.task, access.project, { status: body.status, order: body.order });
+  const patch = { status: body.status, ...(body.order !== undefined && { order: body.order }) };
+  const task = await applyUpdate(req, access.task, access.project, patch, undefined, body.beforeTask !== undefined ? body : undefined);
   res.json({ task });
 });
 

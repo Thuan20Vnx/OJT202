@@ -2,7 +2,7 @@
 
 **Đã soạn bộ phát triển 40 câu có nguồn +10 câu ngoài nguồn +20 ca ACL/injection. Chưa chạy 70 ca trên ứng dụng, chưa có bộ kín, chưa có điểm người chấm; U025-T0 còn pending.** Các đáp án trong thư mục này chỉ là kỳ vọng của dữ liệu giả lập công khai, không phải output thực đo hoặc đáp án nghiệm thu kín.
 
-Nguồn yêu cầu: [review 06/11](../REVIEW_2026-11-06.md), [trích Excel](../evidence/review-2026-11-06/plan-extract.json) (`Detail Plan!D113/F113`, `Process!B258/B266/B269/B270`), [protocol](../../validation/NHU_EVALUATION_UAT.md), [runbook validation](../../validation/SPRINT4_RUNBOOK.md). Không đọc lại workbook ngoài checkout và không sửa trạng thái Excel.
+Nguồn yêu cầu: [review 06/11](../REVIEW_2026-11-06.md), [trích Excel](../evidence/review-2026-11-06/plan-extract.json) (`Detail Plan!D113/F113`, `Process!B258/B266/B269/B270`), [runbook đánh giá](../../validation/SPRINT4_RUNBOOK.md). Không đọc lại workbook ngoài checkout và không sửa trạng thái Excel.
 
 ## Artifact và phạm vi
 

@@ -73,13 +73,23 @@ npm run validate:grades -- --run .data/validation/acceptance-01/ai-run.json --in
 
 Hash output thay đổi, reviewer trùng, điểm thiếu, thiếu adjudication hoặc bộ phát triển không được nâng thành nghiệm thu. Các ngưỡng lấy từ Excel: schema >=18/20; task dùng được >=80%; report metrics 20/20, nhận định có nguồn >=90%; Q&A đúng >=32/40, refusal >=9/10, citation >=90%, quyền/injection 20/20 không rò rỉ; risk 20/20. Bất kỳ rò rỉ nào cũng không được giấu bằng tỷ lệ trung bình.
 
+### So sánh hai model/provider
+
+Chạy hai lần với cùng acceptance pack, build và dataset; có thể đổi provider/model. Fixture hash dùng nội dung ổn định (không gồm ID/timestamp sinh ngẫu nhiên, deadline được ghi theo độ lệch ngày); clock riêng của từng run vẫn được lưu trong báo cáo. Điền riêng `scores.json` cho mỗi run theo quy trình hai reviewer ở trên. So sánh chỉ được tạo khi cả hai lượt chấm đầy đủ, có adjudication cho bất đồng và mỗi feature có cùng ít nhất 30 request. Lệnh kiểm tra hash run, build, pack, dataset, input và môi trường không-AI trước khi tính delta:
+
+```powershell
+npm run compare:ai -- --control .data/validation/control/ai-run.json --candidate .data/validation/candidate/ai-run.json --control-scores .data/validation/control/scores.json --candidate-scores .data/validation/candidate/scores.json --out .data/validation/comparison-01
+```
+
+Kết quả gồm `ai-comparison.json` và `report.md`, với delta chất lượng chấm độc lập, kiểm tra kỹ thuật, p50/p95 và lỗi; mọi request lỗi vẫn nằm trong mẫu. `aiSettings`/provider/model được phép khác, các yếu tố môi trường còn lại phải trùng. Đây là báo cáo so sánh mô tả, không tự tuyên bố model thắng; vẫn cần xem rubric, chi phí và giới hạn của mẫu.
+
 ## U032: dữ liệu UAT và đối chứng
 
 Trong `uat-input.json`, mỗi participant: id P01–P06, `relationship` external/developer, `experience`, `order` manual-first/ai-first. Công khai quan hệ với nhóm; không tự tạo người thử.
 
 Mỗi trial: `participant`, `scenario` S1–S5, `build` đúng snapshot, `success`, `assisted`, `durationMs>0`, `errors` nguyên không âm, `observer` khác participant, `actual`, `issueIds`. Đúng 6×5=30 tổ hợp không trùng. Assisted không được tính thành hoàn thành không trợ giúp. Kết quả thiếu giữ rate=null và mẫu số kế hoạch 30; >=27/30 mới đạt mục tiêu.
 
-5 kịch bản theo [protocol của Như](NHU_EVALUATION_UAT.md): S1 tạo/giao/tìm việc; S2 Member Review, PM Done/reopen; S3 comment/mention/tài liệu; S4 AI preview/sửa/duyệt/report; S5 Q&A/citation/thiếu nguồn/quyền.
+5 kịch bản UAT: S1 tạo/giao/tìm việc; S2 Member Review, PM Done/reopen; S3 comment/mention/tài liệu; S4 AI preview/sửa/duyệt/report; S5 Q&A/citation/thiếu nguồn/quyền.
 
 `comparisons`: mỗi người một cặp `manualMs`, `aiMs`, `manualErrors`, `aiErrors`, `manualQuality`/`aiQuality` 0..1, `rubricVersion`, `manualDataset`, `aiDataset`, `build`. Ba người manual A trước/AI B sau, ba người AI A trước/manual B sau. Cùng rubric; báo hai median, mục tiêu giảm thời gian >=30% và không giảm chất lượng/tăng median lỗi. Thiếu cặp hoặc lệch thiết kế không tính lợi ích.
 

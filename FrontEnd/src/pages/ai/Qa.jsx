@@ -8,9 +8,7 @@ import { fmtDateTime, fmtTime, timeAgo } from '../../lib/format.js';
 import { useLatestRequest, useProjectInfo, useSocketEvent } from '../../lib/hooks.js';
 import { AGENT_LABELS, AgentBar, AgentRunStatus, AgentSplitButton, Info, useAgentRun, useCodeSource } from './AgentRun.jsx';
 
-const getSuggestions = () => [tr("Việc nào sắp đến hạn tuần này?"), tr("Vì sao TF-103 đang bị chặn và ai đang xử lý?"), tr("Tóm tắt quyết định trong tài liệu kiến trúc")];
-
-export default function Qa({ project, disabled }) {
+export default function Qa({ project, disabled, teamEnabled = true, onUsage }) {
   useI18n();
   const { me } = useApp();
   const info = useProjectInfo(project._id);
@@ -23,6 +21,7 @@ export default function Qa({ project, disabled }) {
   const [error, setError] = useState(null);
   // Câu hỏi đã giao cho agent, hiện ngay trong khung chat trong lúc chờ.
   const [pending, setPending] = useState(null);
+  const sending = useRef(false);
   const end = useRef(null);
   const beginRequest = useLatestRequest();
   const list = useLoad(() => api.get(`/projects/${project._id}/ai/conversations`), [project._id, conv?._id, conv?.messages?.length]);
@@ -52,18 +51,38 @@ export default function Qa({ project, disabled }) {
     else navigate({ search: `?task=${c.refId}` });
   };
 
-  // Hỏi đáp chỉ chạy bằng agent trên máy (không tốn lượt AI của nhóm). Câu hỏi hiện ngay trong khung chat khi chờ.
+  // Agent trên máy và AI của nhóm dùng cùng lịch sử nhưng có quyền và hạn mức khác nhau.
   const agentRun = useAgentRun({ project, onDone: (job) => { setPending(null); open(job.resultId); } });
   const code = useCodeSource(project);
   const ready = !!agentRun.runner?.online && agentRun.runner.agents.includes(agentRun.agent);
-  const canAsk = !disabled && !busy && !agentRun.active && ready;
-  const ask = async (question = q) => {
-    if (!canAsk || question.trim().length < 3) return;
+  const teamAllowed = teamEnabled && !!info?.access?.canWrite;
+  const canSend = !disabled && !busy && !agentRun.active && !pending;
+  const ask = async (question = q, useTeam = !ready) => {
+    const value = question.trim();
+    if (!canSend || sending.current || (useTeam ? !teamAllowed : !ready) || value.length < 3 || value.length > 1000) return;
+    sending.current = true;
     setError(null);
     setQ('');
-    setPending(question);
-    const job = await agentRun.start('qa', { question, conversation: conv?._id || null, source: code.source });
-    if (!job) { setPending(null); setQ(question); }
+    setPending(value);
+    try {
+      if (useTeam) {
+        const current = beginRequest();
+        setBusy(true);
+        try {
+          const data = await api.post(`/projects/${project._id}/ai/ask`, { question: value, conversation: conv?._id || undefined });
+          if (current()) setConv(data.conversation);
+        } catch (e) {
+          if (current()) { setError(e); setQ(value); }
+        } finally {
+          if (current()) { setBusy(false); setPending(null); onUsage?.(); }
+        }
+      } else {
+        const job = await agentRun.start('qa', { question: value, conversation: conv?._id || null, source: code.source });
+        if (!job) { setPending(null); setQ(value); }
+      }
+    } finally {
+      sending.current = false;
+    }
   };
   // Agent báo lỗi hoặc bị hủy: trả câu hỏi về ô nhập để sửa và hỏi lại.
   useEffect(() => {
@@ -82,7 +101,7 @@ export default function Qa({ project, disabled }) {
       <AgentBar run={agentRun} code={code} />
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[280px_1fr]">
       <div className="min-w-0 space-y-4">
-        <button className="btn-primary h-10 w-full" onClick={() => { beginRequest(); setConv(null); setQ(''); setError(null); setBusy(false); setPending(null); }}>
+        <button className="btn-primary h-10 w-full" disabled={!!pending} onClick={() => { beginRequest(); setConv(null); setQ(''); setError(null); setBusy(false); }}>
           <Icon name="add" size={18} />{tr(" Cuộc hỏi mới")}</button>
         <div className="card p-4">
           <p className="section-label mb-2">{tr("Lịch sử hỏi đáp")}</p>
@@ -90,7 +109,7 @@ export default function Qa({ project, disabled }) {
           {list.loading && !list.data && <Spinner />}
           <div className="space-y-1">
             {(list.data?.conversations || []).map((c) => (
-              <button key={c._id} onClick={() => open(c._id)} className={`w-full rounded-lg px-2.5 py-2 text-left hover:bg-slate-50 ${conv?._id === c._id ? 'bg-blue-50' : ''}`}>
+              <button key={c._id} disabled={!!pending} onClick={() => open(c._id)} className={`w-full rounded-lg px-2.5 py-2 text-left hover:bg-slate-50 ${conv?._id === c._id ? 'bg-blue-50' : ''}`}>
                 <p className="truncate text-body-sm font-medium text-slate-800">{c.title}</p>
                 <p className="text-label-md font-normal text-slate-400">
                   {Math.ceil(c.count / 2)}{tr(" câu hỏi · ")}{timeAgo(c.updatedAt)}
@@ -212,7 +231,7 @@ export default function Qa({ project, disabled }) {
           )}
           {busy && (
             <div className="flex items-center gap-2 text-body-sm text-slate-500">
-              <Spinner className="text-purple-500" />{tr(" Đang mở cuộc hỏi đáp…")}</div>
+              <Spinner className="text-purple-500" />{pending ? tr('Đang tìm trong dữ liệu dự án…') : tr(" Đang mở cuộc hỏi đáp…")}</div>
           )}
           {pending && agentRun.active && (
             <div className="flex items-center gap-2 text-body-sm text-slate-500">
@@ -229,26 +248,30 @@ export default function Qa({ project, disabled }) {
               <button
                 key={s}
                 onClick={() => ask(s)}
-                disabled={!canAsk}
+                disabled={!canSend || (!ready && !teamAllowed)}
                 className="rounded-full border border-slate-200 px-2.5 py-0.5 text-label-md text-slate-600 hover:border-blue-300 hover:text-blue-700"
               >
                 {s}
               </button>
             ))}
           </div>
-          <div className="flex items-end gap-2">
+          <div className="flex flex-wrap items-end gap-2">
             <textarea
               aria-label={tr("Câu hỏi về dự án")}
               rows={2}
-              className="textarea flex-1 resize-none"
-              placeholder={info?.access?.canWrite ? tr("Hỏi hoặc nhờ agent, ví dụ: đọc code trên GitHub rồi tick hoàn thành các việc đã xong") : tr("Hỏi agent về dự án, ví dụ: việc nào đang trễ hạn?")}
+              className="textarea min-w-48 flex-1 resize-none"
+              placeholder={tr('Việc nào đang trễ hạn?')}
+              maxLength={1000}
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && !e.shiftKey && (e.preventDefault(), ask())}
+              onKeyDown={(e) => e.key === 'Enter' && !e.shiftKey && !e.nativeEvent?.isComposing && (e.preventDefault(), ask())}
             />
-            <AgentSplitButton run={agentRun} primary height="h-[52px]" icon="send" label={tr("Gửi")} className="shrink-0" onRun={() => ask()} disabled={!canAsk || q.trim().length < 3} />
+            {teamAllowed && <button type="button" className={`${ready ? 'btn-outline' : 'btn-primary'} h-10 shrink-0`} onClick={() => ask(q, true)} disabled={!canSend || q.trim().length < 3}>
+              <Icon name="send" size={18} />{tr('Gửi qua AI của nhóm')}
+            </button>}
+            {(agentRun.runner?.online || !teamAllowed) && <AgentSplitButton run={agentRun} primary height="h-10" icon="send" label={tr('Gửi qua agent')} className="shrink-0" onRun={() => ask(q, false)} disabled={!canSend || q.trim().length < 3} />}
           </div>
-          <p className="mt-1.5 text-label-md font-normal text-slate-400">{tr("Gửi bằng {0} trên máy bạn · AI có thể sai, luôn kiểm tra nguồn trích dẫn.", [AGENT_LABELS[agentRun.agent]])}</p>
+          {teamAllowed && <p className="mt-1.5 text-label-md font-normal text-slate-500">{tr('Bằng AI của nhóm · tính 1 lượt')}</p>}
           <AgentRunStatus run={agentRun} className="mt-2" hideOffline />
         </div>
       </div>
