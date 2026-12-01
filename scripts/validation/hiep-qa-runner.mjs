@@ -13,7 +13,7 @@ console.log('  TASKFLOW - BỘ CÔNG CỤ TỰ ĐỘNG KIỂM CHUẨN QA & DEVOP
 console.log('================================================================================');
 console.log(`[QA Runner] Repository root : ${repoRoot}`);
 console.log(`[QA Runner] Backend target  : ${backendDir}`);
-console.log(`[QA Runner] Phạm vi kiểm thử: U012, U016, U020, U024, U030-T3`);
+console.log(`[QA Runner] Phạm vi kiểm thử: U012, U016, U020, U024, U030, U033`);
 console.log('--------------------------------------------------------------------------------');
 
 const args = [
@@ -34,12 +34,13 @@ const child = spawn(process.execPath, args, {
 child.on('close', (code) => {
   console.log('\n--------------------------------------------------------------------------------');
   if (code === 0) {
-    console.log('✅ [QA SUCCESS] Tất cả các bộ kiểm thử của Hiệp (U012, U016, U020, U024) đều ĐẠT (PASS)!');
+    console.log('✅ [QA SUCCESS] Tất cả các bộ kiểm thử của Hiệp (U012, U016, U020, U024, U030, U033) đều ĐẠT (PASS)!');
     console.log('   - U012: Kiểm thử hợp đồng API, bảo mật Auth Cookies & CSRF');
     console.log('   - U016: Thông báo & nhắc việc quá hạn (Tránh lỗi 23505 Postgres bằng Trigger)');
     console.log('   - U020: Nhật ký hoạt động & xuất CSV (Kiểm soát quyền Workspace/Project & RFC 4180)');
     console.log('   - U024: Kiểm chứng tích hợp AI Planner, AI Meeting, RAG có dẫn chứng & chịu lỗi 503');
-    console.log('   - U030-T3: Ma trận phân quyền ACL, Draft isolation và bảo mật tải tệp');
+    console.log('   - U030: Bảo mật phân quyền, chống IDOR cross-workspace, CSRF & thu hồi phiên');
+    console.log('   - U033: Kiểm chứng Release Candidate healthcheck (/health, /health/ready) & config');
   } else {
     console.error(`❌ [QA FAILED] Bộ kiểm thử kết thúc với mã lỗi: ${code}`);
   }

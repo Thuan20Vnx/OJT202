@@ -4215,3 +4215,53 @@ describe('Hiệp – U030: Bảo mật và kiểm thử phân quyền ngăn lộ
     assert.equal((await replay.post('/auth/refresh')).status, 401);
   });
 });
+
+// =============================================================================
+// Hiệp – U033: Kiểm chứng Release Candidate healthcheck, readiness & cấu hình phát hành (Sprint 4)
+// =============================================================================
+describe('Hiệp – U033: Kiểm chứng Release Candidate healthcheck, readiness & bảo mật phát hành', () => {
+  test('liveness /health và readiness /health/ready hoạt động trên cả /api và /api/v1 với Cache-Control: no-store', async () => {
+    for (const path of [`${base}/health`, `${base}/v1/health`]) {
+      const res = await fetch(path);
+      assert.equal(res.status, 200);
+      assert.equal(res.headers.get('cache-control'), 'no-store');
+      const data = await res.json();
+      assert.equal(data.ok, true);
+      assert.ok(data.time);
+      assert.ok('build' in data);
+    }
+
+    for (const path of [`${base}/health/ready`, `${base}/v1/health/ready`]) {
+      const res = await fetch(path);
+      assert.equal(res.status, 200);
+      assert.equal(res.headers.get('cache-control'), 'no-store');
+      const data = await res.json();
+      assert.equal(data.ok, true);
+      assert.equal(data.db, 'up');
+      assert.equal(typeof data.dbLatencyMs, 'number');
+      assert.ok(data.dbLatencyMs >= 0);
+    }
+  });
+
+  test('endpoint API không tồn tại trả JSON sạch (401 ẩn danh / 404 khi đã đăng nhập), không lộ HTML hay stacktrace', async () => {
+    const anonRes = await fetch(`${base}/__rc_probe_missing_endpoint`);
+    assert.equal(anonRes.status, 401);
+    assert.match(anonRes.headers.get('content-type') || '', /application\/json/);
+    const anonData = await anonRes.json();
+    assert.ok(anonData.error);
+    assert.equal('stack' in anonData, false);
+
+    const owner = await new Client().login('mai.anh@nhom24.edu.vn');
+    const authRes = await owner.get('/__rc_probe_missing_endpoint');
+    assert.equal(authRes.status, 404);
+    assert.ok(authRes.data.error);
+    assert.equal('stack' in authRes.data, false);
+  });
+
+  test('kiểm tra biến config an toàn cho Release Candidate: thời gian timeout và kích thước upload hợp lệ', async () => {
+    assert.equal(config.maxUploadBytes, 10 * 1024 * 1024);
+    assert.ok(config.accessTtlSec > 0 && config.accessTtlSec <= 3600);
+    assert.ok(config.refreshTtlSec > config.accessTtlSec);
+    assert.ok(config.security.loginMaxFailures >= 3 && config.security.loginMaxFailures <= 10);
+  });
+});
