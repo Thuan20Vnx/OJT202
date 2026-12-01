@@ -46,7 +46,7 @@ Phần bổ sung 03/11/2026: [phạm vi, công thức effort/workload, tiêu ch�
 | Q&A phát sinh lượt AI | Theo project role | Có | Có | Không |
 | Q&A qua agent của người dùng | Theo project role | Có | Có | Có, chỉ lịch sử riêng và nguồn được phép đọc |
 | Sửa weeklyHours | Owner: mọi membership; Admin: Member/Viewer | Chỉ nếu có quyền workspace phù hợp | Không | Không |
-| Sửa giờ khả dụng một tuần | Quyền giống weeklyHours; chỉ tuần được chọn, version bắt buộc | Theo workspace role | Không | Không |
+| Sửa giờ khả dụng một tuần | Tự sửa; Owner sửa mọi người, Admin sửa Member/Viewer; chỉ tuần được chọn, version bắt buộc | Tự sửa hoặc sửa Workspace Member cùng dự án đang hoạt động; Workspace Viewer không được sửa | Tự sửa nếu workspace role từ Member trở lên | Không |
 | Thay workspace Owner/Admin | Chỉ Owner | Theo workspace role | Không | Không |
 
 Dự án archived: chỉ đọc. Restore có kiểm tra riêng tại API project; không suy luận quyền restore từ `canManage` (false khi archived). Workspace Viewer luôn là project Viewer. Quyền cuối cùng do backend quyết định, UI chỉ hỗ trợ trải nghiệm.

@@ -16,7 +16,7 @@ export const SEVERITY = {
 
 export default function Overview() {
   useI18n();
-  const { project, wsId, role } = useApp();
+  const { project, wsId, role, me } = useApp();
   const navigate = useNavigate();
   const { data, error, loading, reload } = useLoad(() => (project ? api.get(`/projects/${project._id}/overview`) : Promise.resolve(null)), [project?._id]);
   useSocketEvent('task:changed', () => reload(), [reload]);
@@ -225,7 +225,12 @@ export default function Overview() {
                       {w.capacitySource === 'default' && <p className="mt-1 text-label-md text-slate-500">{tr('Dùng giờ mặc định của thành viên: {0} giờ/tuần', [w.available])}</p>}
                       {w.missingEstimates > 0 && <p className="mt-1 text-label-md text-amber-700">{w.missingEstimates}{tr(" công việc chưa có ước lượng, chưa tính đủ tải.")}</p>}
                       {w.missingDeadlines > 0 && <p className="mt-1 text-label-md text-amber-700">{tr("{0} công việc chưa có hạn, chưa tính vào tải tuần.", [w.missingDeadlines])}</p>}
-                      {project.status === 'active' && (role === 'owner' || (role === 'admin' && !['owner', 'admin'].includes(w.role))) && <CapacityEditor key={`${wsId}:${w.user._id}:${w.weekStart}`} workspaceId={wsId} member={w} onSaved={reload} />}
+                      {project.status === 'active' && (
+                        (w.user._id === me?._id && role !== 'viewer') ||
+                        (role === 'owner') ||
+                        (role === 'admin' && !['owner', 'admin'].includes(w.role)) ||
+                        (project.projectRole === 'pm' && w.role === 'member')
+                      ) && <CapacityEditor key={`${wsId}:${w.user._id}:${w.weekStart}`} workspaceId={wsId} member={w} onSaved={reload} />}
                     </div>
                   </div>
                 );

@@ -420,7 +420,7 @@ describe('Hoàng Anh Sprint 2 — tài liệu, phụ thuộc, thông báo và re
     const { owner, member, admin, ws, pid, create } = await permissionFixture();
     await create({ assignee: seed.users.nhu.id, estimateHours: 2, dueDate: '2026-10-30' });
     const url = `/workspaces/${ws}/members/${seed.users.nhu.id}/capacity/2026-10-26`;
-    assert.equal((await member.patch(url, { hours: 0, version: 0 })).status, 403);
+    assert.equal((await member.patch(url.replace(seed.users.nhu.id, seed.users.dat.id), { hours: 0, version: 0 })).status, 403);
     assert.equal((await owner.patch(url, { hours: 0, version: 0 })).status, 200);
     const row = (await workload(pid, undefined, new Date('2026-10-30T00:00:00Z'))).find((w) => w.user.id === seed.users.nhu.id);
     assert.equal(row.available, 0);
@@ -434,6 +434,32 @@ describe('Hoàng Anh Sprint 2 — tài liệu, phụ thuộc, thông báo và re
     assert.equal((await admin.patch(url.replace(seed.users.nhu.id, seed.users.maianh.id), { hours: 2, version: 0 })).status, 403);
     assert.equal((await db.prisma.membership.findUnique({ where: { workspace_user: { workspace: ws, user: seed.users.nhu.id } } })).weeklyHours, 20);
     assert.equal(await db.prisma.activity.count({ where: { workspace: ws, field: 'weeklyCapacity' } }), 2);
+  });
+
+  test('U019 review: capacity tự cập nhật và PM chỉ quản lý thành viên trong dự án đang hoạt động', async () => {
+    const { member, admin, other, ws, pid } = await permissionFixture();
+    const capacityUrl = (user) => `/workspaces/${ws}/members/${user}/capacity/2026-10-26`;
+    const update = { hours: 12, version: 0 };
+    assert.equal((await member.patch(capacityUrl(seed.users.nhu.id), update)).status, 200);
+    assert.equal((await admin.patch(capacityUrl(seed.users.thuan.id), update)).status, 200);
+    assert.equal((await other.patch(capacityUrl(seed.users.nhu.id), update)).status, 403);
+    const viewer = await new Client().login('khanh.linh@nhom24.edu.vn');
+    assert.equal((await viewer.patch(capacityUrl(seed.users.linh.id), update)).status, 403);
+
+    await db.prisma.projectMember.update({ where: { project_user: { project: pid, user: seed.users.nhu.id } }, data: { role: 'pm' } });
+    assert.equal((await member.patch(capacityUrl(seed.users.dat.id), update)).status, 200);
+    assert.equal((await member.patch(capacityUrl(seed.users.maianh.id), update)).status, 403);
+    assert.equal((await member.patch(capacityUrl(seed.users.thuan.id), update)).status, 403);
+
+    const nextUpdate = { hours: 10, version: 1 };
+    await db.prisma.project.update({ where: { id: pid }, data: { status: 'archived' } });
+    assert.equal((await member.patch(capacityUrl(seed.users.dat.id), nextUpdate)).status, 403);
+    await db.prisma.project.update({ where: { id: pid }, data: { status: 'active' } });
+    await db.prisma.membership.update({ where: { workspace_user: { workspace: ws, user: seed.users.nhu.id } }, data: { role: 'viewer' } });
+    assert.equal((await member.patch(capacityUrl(seed.users.dat.id), nextUpdate)).status, 403);
+    await db.prisma.membership.update({ where: { workspace_user: { workspace: ws, user: seed.users.nhu.id } }, data: { role: 'member' } });
+    await db.prisma.projectMember.delete({ where: { project_user: { project: pid, user: seed.users.dat.id } } });
+    assert.equal((await member.patch(capacityUrl(seed.users.dat.id), nextUpdate)).status, 403);
   });
 
   test('U019 review: migration chặn capacity sai và thay đổi capacity làm report stale', async () => {

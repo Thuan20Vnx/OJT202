@@ -22,17 +22,37 @@ router.get('/:wsId/members/:userId/capacity/:week', middlewareWorkspace(), async
   res.json({ capacity: capacity ?? { workspace, user, weekStart, hours: member.weeklyHours, version: 0 }, source: capacity ? 'week' : 'default' });
 });
 
-router.patch('/:wsId/members/:userId/capacity/:week', middlewareWorkspace('wsId', 'admin'), async (req, res) => {
+router.patch('/:wsId/members/:userId/capacity/:week', middlewareWorkspace(), async (req, res) => {
   const weekStart = capacityWeek(req.params.week);
   const body = parse(z.object({ hours: z.number().finite().min(0).max(80), version: z.number().int().min(0).max(2147483646) }).strict(), req.body);
   const workspace = req.ws.workspace.id;
   const user = req.params.userId;
   const result = await withWorkspaceLock(workspace, async (tx) => {
     const actor = await workspaceAccess(req.user.id, workspace, tx);
-    if (!atLeast(actor.role, 'admin')) throw forbidden();
     const member = isId(user) ? await tx.membership.findUnique({ where: { workspace_user: { workspace, user } }, include: { userRef: { select: { name: true } } } }) : null;
     if (!member) throw notFound('Không tìm thấy thành viên');
-    if (['owner', 'admin'].includes(member.role) && actor.role !== 'owner') throw forbidden('Chỉ Owner mới quản lý được Owner/Admin');
+
+    const updatingSelf = req.user.id === user;
+    let canUpdate = updatingSelf && atLeast(actor.role, 'member');
+    if (!updatingSelf && atLeast(actor.role, 'admin')) {
+      canUpdate = actor.role === 'owner' || !['owner', 'admin'].includes(member.role);
+    }
+    if (!updatingSelf && !canUpdate && atLeast(actor.role, 'member')) {
+      const managedProjects = await tx.projectMember.findMany({
+        where: { user: req.user.id, role: 'pm', projectRef: { workspace, status: 'active' } },
+        select: { project: true },
+      });
+      const sharedProject = managedProjects.length
+        ? await tx.projectMember.findFirst({
+            where: { project: { in: managedProjects.map((p) => p.project) }, user },
+            select: { project: true },
+          })
+        : null;
+      canUpdate = !!sharedProject && member.role === 'member';
+    }
+    if (!canUpdate) throw forbidden('Chỉ người làm tự cập nhật hoặc PM/Admin/Owner được quản lý giờ khả dụng');
+
+    if (!updatingSelf && ['owner', 'admin'].includes(member.role) && actor.role !== 'owner') throw forbidden('Chỉ Owner mới quản lý được Owner/Admin');
     const key = { workspace_user_weekStart: { workspace, user, weekStart } };
     const previous = await tx.weeklyCapacity.findUnique({ where: key });
     if ((previous?.version ?? 0) !== body.version) throw conflict('Giờ khả dụng đã thay đổi. Hãy tải lại trước khi lưu.', { capacity: previous });
