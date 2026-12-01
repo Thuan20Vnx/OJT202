@@ -26,6 +26,7 @@
     "validate:release": "node scripts/validate-sprint4.mjs release",
     "validate:install": "node scripts/validate-sprint4.mjs clean-install",
     "validate:identity": "node scripts/validate-sprint4.mjs identity",
+    "validate:hiep-sprint4": "node scripts/validation/hiep-sprint4-rc-check.mjs",
     "prepare:uat": "node scripts/sprint4-loc.mjs prepare",
     "uat:sprint4": "npm run build && node scripts/sprint4-loc.mjs serve",
     "validate:security": "npm run build && node scripts/sprint4-loc.mjs security",

@@ -3998,3 +3998,318 @@ describe('Job nhắc hạn không gây lỗi 23505 trên Postgres', () => {
     assert.equal((await db.prisma.notification.findFirst({ where: { user: original.user, dedupeKey: original.dedupeKey } }))?.type, 'overdue');
   });
 });
+
+// =============================================================================
+// Hiệp – U024: Kiểm chứng luồng AI và cộng tác trước khi đưa bản dùng thử
+// =============================================================================
+describe('Hiệp – U024: Kiểm chứng tích hợp luồng AI & cộng tác nhóm', () => {
+  test('luồng AI Planner -> duyệt nháp -> tạo task Kanban thành công', async () => {
+    const owner = await new Client().login('mai.anh@nhom24.edu.vn');
+    const pid = seed.projects.website.id;
+    // 1. Gửi yêu cầu lập kế hoạch AI
+    const res = await owner.post(`/projects/${pid}/ai/plan`, {
+      goal: 'Kiểm thử tích hợp hệ thống U024',
+      maxHours: 40,
+      people: 2,
+    });
+    assert.equal(res.status, 201);
+    const draft = res.data.draft;
+    assert.ok(draft._id);
+    assert.ok(draft.items.length >= 5);
+
+    // 2. Kiểm tra trạng thái nháp ban đầu
+    const draftBefore = await db.prisma.aiDraft.findUnique({ where: { id: draft._id } });
+    assert.equal(draftBefore.status, 'draft');
+
+    // 3. PM duyệt nháp -> tạo việc trên Kanban
+    const beforeCount = await db.prisma.task.count({ where: { project: pid, deletedAt: null } });
+    const approveRes = await owner.post(`/ai/drafts/${draft._id}/approve`, { version: draft.version });
+    assert.equal(approveRes.status, 200);
+    assert.ok(approveRes.data.created.length > 0);
+
+    // 4. Xác nhận số lượng task mới trong DB và trạng thái bản nháp chuyển thành 'approved'
+    const afterCount = await db.prisma.task.count({ where: { project: pid, deletedAt: null } });
+    assert.equal(afterCount, beforeCount + draft.items.length);
+    const draftAfter = await db.prisma.aiDraft.findUnique({ where: { id: draft._id } });
+    assert.equal(draftAfter.status, 'approved');
+  });
+
+  test('luồng AI Meeting: trích xuất việc và map đúng thành viên trong dự án', async () => {
+    const owner = await new Client().login('mai.anh@nhom24.edu.vn');
+    const pid = seed.projects.website.id;
+    const meetingRes = await owner.post(`/projects/${pid}/ai/meeting`, {
+      title: 'Biên bản họp sprint review',
+      text: 'Thuận: mình sẽ triển khai SSL gateway trước ngày mai\nNhư: em sẽ cập nhật wireframe Thông báo',
+    });
+    assert.equal(meetingRes.status, 201);
+    const items = meetingRes.data.draft.items;
+    assert.equal(items.length, 2);
+
+    // Thuận có hạn chót và map đúng assignee ID
+    const taskThuan = items.find((i) => i.assignee?._id === String(seed.users.thuan.id));
+    assert.ok(taskThuan, 'Phải nhận diện đúng thành viên Thuận');
+    assert.ok(taskThuan.dueDate, 'Thuận có hạn chót được trích xuất');
+
+    // Như được gán đúng
+    const taskNhu = items.find((i) => i.assignee?._id === String(seed.users.nhu.id));
+    assert.ok(taskNhu, 'Phải nhận diện đúng thành viên Như');
+  });
+
+  test('hỏi đáp AI có dẫn chứng nguồn; câu hỏi ngoài dự án thì từ chối', async () => {
+    const member = await new Client().login('thuan@nhom24.edu.vn');
+    const pid = seed.projects.website.id;
+    // Câu hỏi có dữ liệu trong dự án (TF-103)
+    const validAsk = await member.post(`/projects/${pid}/ai/ask`, {
+      question: 'Vì sao TF-103 đang bị chặn?',
+    });
+    assert.equal(validAsk.status, 200);
+    const msg = validAsk.data.conversation.messages.at(-1);
+    assert.equal(msg.refused, false);
+    assert.ok(msg.citations.length > 0, 'Phải có trích dẫn nguồn');
+
+    // Câu hỏi hoàn toàn không có trong dự án
+    const invalidAsk = await member.post(`/projects/${pid}/ai/ask`, {
+      question: 'Ngân sách marketing quý 3 là bao nhiêu?',
+    });
+    assert.equal(invalidAsk.status, 200);
+    const invalidMsg = invalidAsk.data.conversation.messages.at(-1);
+    assert.equal(invalidMsg.refused, true, 'Thiếu chứng cứ phải từ chối trả lời');
+  });
+
+  test('kiểm soát quyền: Viewer bị chặn duyệt nháp (404 vì draft của người khác); người ngoài nhận 404', async () => {
+    const viewer = await new Client().login('khanh.linh@nhom24.edu.vn');
+    const owner = await new Client().login('mai.anh@nhom24.edu.vn');
+    const pid = seed.projects.website.id;
+
+    // 1. Tạo 1 bản nháp bởi Owner
+    const res = await owner.post(`/projects/${pid}/ai/plan`, {
+      goal: 'Phân quyền kế hoạch test',
+      maxHours: 20,
+    });
+    const draftId = res.data.draft._id;
+
+    // 2. Viewer truy cập draft của Owner -> bị chặn 404 (ownDraft chỉ cho phép chính chủ)
+    const viewerApprove = await viewer.post(`/ai/drafts/${draftId}/approve`);
+    assert.equal(viewerApprove.status, 404);
+
+    // 3. Người ngoài nhóm truy cập hỏi đáp dự án -> 404
+    const outsider = new Client();
+    await outsider.post('/auth/register', { name: 'Outsider AI', email: `out-ai-${++fixtureNumber}@test.vn`, password: 'Password@2026', acceptTerms: true });
+    const mail = await db.prisma.outbox.findFirst({ where: { to: `out-ai-${fixtureNumber}@test.vn` } });
+    await outsider.post('/auth/verify-email', { token: new URL(mail.link).searchParams.get('token') });
+    assert.equal((await outsider.post(`/projects/${pid}/ai/ask`, { question: 'Bí mật dự án?' })).status, 404);
+  });
+
+  test('khả năng chịu lỗi: khi AIService bận (503), CRUD task vẫn hoạt động bình thường', async () => {
+    const c = await new Client().login('mai.anh@nhom24.edu.vn');
+    const pid = seed.projects.website.id;
+    const { config } = await import('../src/config.js');
+
+    // Giả lập AIService bị ngắt kết nối
+    const originalUrl = config.ai.serviceUrl;
+    config.ai.serviceUrl = 'http://127.0.0.1:1'; // cổng không có dịch vụ
+    const aiFail = await c.post(`/projects/${pid}/ai/ask`, { question: 'Thử nghiệm khi AIService sập' });
+    config.ai.serviceUrl = originalUrl; // khôi phục
+
+    assert.equal(aiFail.status, 503);
+    assert.equal(aiFail.data.details?.code, 'AI_UNAVAILABLE');
+
+    // Thao tác CRUD task cốt lõi vẫn hoàn toàn bình thường
+    const newTask = await c.post(`/projects/${pid}/tasks`, { title: 'Task kiểm tra CRUD khi AI sập' });
+    assert.equal(newTask.status, 201);
+    assert.ok(newTask.data.task._id);
+  });
+
+  test('thu hồi quyền thành viên: bị xóa khỏi dự án thì lập tức bị chặn truy cập AI (U024-T3)', async () => {
+    const { owner, member, pid } = await permissionFixture();
+
+    // 1. Thành viên đang ở trong dự án thì gọi AI ask bình thường
+    const beforeRevoke = await member.post(`/projects/${pid}/ai/ask`, {
+      question: 'Hỏi đáp trước khi bị thu hồi quyền',
+    });
+    assert.equal(beforeRevoke.status, 200);
+
+    // 2. Owner gỡ thành viên ra khỏi dự án
+    const updateRes = await owner.patch(`/projects/${pid}`, { members: [seed.users.maianh.id] });
+    assert.equal(updateRes.status, 200);
+
+    // 3. Cựu thành viên cố tình gọi lại AI Planner hoặc AI Ask -> bị chặn 404
+    const afterRevokePlan = await member.post(`/projects/${pid}/ai/plan`, { goal: 'Kế hoạch trái phép', maxHours: 10 });
+    assert.equal(afterRevokePlan.status, 404, 'Không có quyền dự án phải nhận 404');
+
+    const afterRevokeAsk = await member.post(`/projects/${pid}/ai/ask`, { question: 'Hỏi đáp trái phép' });
+    assert.equal(afterRevokeAsk.status, 404, 'Không có quyền dự án phải nhận 404');
+  });
+
+  test('xung đột đồng thời: duyệt nháp với phiên bản cũ (version mismatch) trả 409 AI_DRAFT_CHANGED (U024-T3)', async () => {
+    const owner = await new Client().login('mai.anh@nhom24.edu.vn');
+    const pid = seed.projects.website.id;
+
+    // 1. Tạo 1 bản nháp AI Planner
+    const planRes = await owner.post(`/projects/${pid}/ai/plan`, {
+      goal: 'Kiểm thử xung đột phiên bản U024',
+      maxHours: 25,
+    });
+    assert.equal(planRes.status, 201);
+    const draft = planRes.data.draft;
+
+    // 2. Duyệt nháp với version sai lệch (draft.version + 99) -> trả 409 AI_DRAFT_CHANGED
+    const conflictRes = await owner.post(`/ai/drafts/${draft._id}/approve`, { version: draft.version + 99 });
+    assert.equal(conflictRes.status, 409);
+    assert.equal(conflictRes.data.details?.code, 'AI_DRAFT_CHANGED');
+
+    // 3. Duyệt nháp với version đúng -> thành công 200
+    const validRes = await owner.post(`/ai/drafts/${draft._id}/approve`, { version: draft.version });
+    assert.equal(validRes.status, 200);
+  });
+});
+
+// =============================================================================
+// Hiệp – U030: Bảo mật và kiểm thử phân quyền ngăn lộ dữ liệu giữa nhóm (Sprint 4)
+// =============================================================================
+describe('Hiệp – U030: Bảo mật và kiểm thử phân quyền ngăn lộ dữ liệu giữa nhóm', () => {
+  test('ngăn lộ dữ liệu chéo giữa các nhóm (Cross-Workspace & IDOR): trả 404 cả hai chiều', async () => {
+    const { owner: ownerA, ws: wsA, pid: pidA, create: createA } = await permissionFixture();
+    const taskA = await createA({ title: 'Tài nguyên mật Nhóm A' });
+    const docA = await ownerA.post(`/projects/${pidA}/documents`, { name: 'Tài liệu A', content: 'Nội dung mật A' });
+    assert.equal(docA.status, 201);
+
+    // Tạo Nhóm B độc lập hoàn toàn
+    const userB = new Client();
+    const emailB = `tenant-b-${++fixtureNumber}@test.vn`;
+    assert.equal((await userB.post('/auth/register', { name: 'Tenant B', email: emailB, password: 'Password@2026', acceptTerms: true })).status, 201);
+    const mailB = await db.prisma.outbox.findFirst({ where: { to: emailB } });
+    await userB.post('/auth/verify-email', { token: new URL(mailB.link).searchParams.get('token') });
+    const wsBRes = await userB.post('/workspaces', { name: `Workspace B ${fixtureNumber}` });
+    assert.equal(wsBRes.status, 201);
+    const wsB = wsBRes.data.workspace._id;
+    const pidBRes = await userB.post(`/workspaces/${wsB}/projects`, { name: 'Dự án mật Nhóm B' });
+    assert.equal(pidBRes.status, 201);
+    const pidB = pidBRes.data.project._id;
+    const taskBRes = await userB.post(`/projects/${pidB}/tasks`, { title: 'Việc bí mật Nhóm B' });
+    assert.equal(taskBRes.status, 201);
+    const taskB = taskBRes.data.task;
+
+    // Owner Nhóm A thử truy cập / sửa dữ liệu Nhóm B -> bị chặn 404
+    assert.equal((await ownerA.get(`/workspaces/${wsB}`)).status, 404);
+    assert.equal((await ownerA.get(`/projects/${pidB}`)).status, 404);
+    assert.equal((await ownerA.get(`/tasks/${taskB._id}`)).status, 404);
+    assert.equal((await ownerA.patch(`/tasks/${taskB._id}`, { title: 'Ghi đè trái phép', version: taskB.version })).status, 404);
+    assert.equal((await ownerA.get(`/projects/${pidB}/ai/sources`)).status, 404);
+
+    // User Nhóm B thử truy cập dữ liệu Nhóm A -> bị chặn 404
+    assert.equal((await userB.get(`/workspaces/${wsA}/activity`)).status, 404);
+    assert.equal((await userB.get(`/projects/${pidA}`)).status, 404);
+    assert.equal((await userB.get(`/tasks/${taskA._id}`)).status, 404);
+    assert.equal((await userB.get(`/documents/${docA.data.document._id}`)).status, 404);
+    assert.equal((await userB.post(`/projects/${pidA}/ai/ask`, { question: 'Đọc trộm dữ liệu A?' })).status, 404);
+  });
+
+  test('System Admin không thuộc workspace/dự án vẫn nhận 404, không vượt rào ACL', async () => {
+    const { ws, pid, create } = await permissionFixture();
+    const task = await create({ title: 'Task nội bộ cần bảo vệ' });
+    const sysAdmin = await new Client().login('admin@taskflow.local');
+
+    assert.equal((await sysAdmin.get(`/projects/${pid}`)).status, 404);
+    assert.equal((await sysAdmin.get(`/tasks/${task._id}`)).status, 404);
+    assert.equal((await sysAdmin.get(`/workspaces/${ws}/activity`)).status, 404);
+    assert.equal((await sysAdmin.get(`/projects/${pid}/ai/sources`)).status, 404);
+  });
+
+  test('chống CSRF và Origin giả mạo: chặn 403 trước khi tạo dữ liệu', async () => {
+    const { owner, pid } = await permissionFixture();
+    const cookieHeader = Object.entries(owner.cookies).map(([k, v]) => `${k}=${v}`).join('; ');
+    const beforeCount = await db.prisma.task.count({ where: { project: pid } });
+
+    // 1. Thiếu header chống CSRF (x-taskflow)
+    const noHeader = await fetch(`${base}/projects/${pid}/tasks`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', cookie: cookieHeader },
+      body: JSON.stringify({ title: 'CSRF không header' }),
+    });
+    assert.equal(noHeader.status, 403);
+
+    // 2. Có header nhưng Origin không thuộc CLIENT_URL
+    const badOrigin = await fetch(`${base}/projects/${pid}/tasks`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-taskflow': '1', origin: 'https://evil-attacker.invalid', cookie: cookieHeader },
+      body: JSON.stringify({ title: 'CSRF sai origin' }),
+    });
+    assert.equal(badOrigin.status, 403);
+    assert.equal(await db.prisma.task.count({ where: { project: pid } }), beforeCount);
+  });
+
+  test('chặn NUL byte (%00) và ký tự UTF-16 lỗi ở đường dẫn/query (trả 400 thay vì 500)', async () => {
+    const owner = await new Client().login('mai.anh@nhom24.edu.vn');
+    const badPath = await owner.get('/tasks/id%00bad');
+    assert.equal(badPath.status, 400);
+
+    const badQuery = await owner.get('/tasks?q=test%00inject');
+    assert.equal(badQuery.status, 400);
+
+    const badSurrogate = await owner.get('/tasks?q=%D800');
+    assert.equal(badSurrogate.status, 400);
+  });
+
+  test('đăng xuất thu hồi phiên ngay lập tức: token cũ bị chặn 401 ở cả /me và /auth/refresh', async () => {
+    const c = await new Client().login('hiep@nhom24.edu.vn');
+    const oldCookies = { ...c.cookies };
+    assert.equal((await c.get('/me')).status, 200);
+    assert.equal((await c.post('/auth/logout')).status, 200);
+
+    const replay = new Client();
+    replay.cookies = oldCookies;
+    assert.equal((await replay.get('/me')).status, 401);
+    assert.equal((await replay.post('/auth/refresh')).status, 401);
+  });
+});
+
+// =============================================================================
+// Hiệp – U033: Kiểm chứng Release Candidate healthcheck, readiness & cấu hình phát hành (Sprint 4)
+// =============================================================================
+describe('Hiệp – U033: Kiểm chứng Release Candidate healthcheck, readiness & bảo mật phát hành', () => {
+  test('liveness /health và readiness /health/ready hoạt động trên cả /api và /api/v1 với Cache-Control: no-store', async () => {
+    for (const path of [`${base}/health`, `${base}/v1/health`]) {
+      const res = await fetch(path);
+      assert.equal(res.status, 200);
+      assert.equal(res.headers.get('cache-control'), 'no-store');
+      const data = await res.json();
+      assert.equal(data.ok, true);
+      assert.ok(data.time);
+      assert.ok('build' in data);
+    }
+
+    for (const path of [`${base}/health/ready`, `${base}/v1/health/ready`]) {
+      const res = await fetch(path);
+      assert.equal(res.status, 200);
+      assert.equal(res.headers.get('cache-control'), 'no-store');
+      const data = await res.json();
+      assert.equal(data.ok, true);
+      assert.equal(data.db, 'up');
+      assert.equal(typeof data.dbLatencyMs, 'number');
+      assert.ok(data.dbLatencyMs >= 0);
+    }
+  });
+
+  test('endpoint API không tồn tại trả JSON sạch (401 ẩn danh / 404 khi đã đăng nhập), không lộ HTML hay stacktrace', async () => {
+    const anonRes = await fetch(`${base}/__rc_probe_missing_endpoint`);
+    assert.equal(anonRes.status, 401);
+    assert.match(anonRes.headers.get('content-type') || '', /application\/json/);
+    const anonData = await anonRes.json();
+    assert.ok(anonData.error);
+    assert.equal('stack' in anonData, false);
+
+    const owner = await new Client().login('mai.anh@nhom24.edu.vn');
+    const authRes = await owner.get('/__rc_probe_missing_endpoint');
+    assert.equal(authRes.status, 404);
+    assert.ok(authRes.data.error);
+    assert.equal('stack' in authRes.data, false);
+  });
+
+  test('kiểm tra biến config an toàn cho Release Candidate: thời gian timeout và kích thước upload hợp lệ', async () => {
+    assert.equal(config.maxUploadBytes, 10 * 1024 * 1024);
+    assert.ok(config.accessTtlSec > 0 && config.accessTtlSec <= 3600);
+    assert.ok(config.refreshTtlSec > config.accessTtlSec);
+    assert.ok(config.security.loginMaxFailures >= 3 && config.security.loginMaxFailures <= 10);
+  });
+});
