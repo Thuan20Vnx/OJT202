@@ -1,7 +1,7 @@
 # BÁO CÁO NGHIỆM THU KIỂM THỬ TỰ ĐỘNG & AN TOÀN HỆ THỐNG (QA / DEVOPS)
 **Thành viên thực hiện:** Khoa Hiệp – Nhóm 24 (TaskFlow)  
 **Vai trò dự án:** QA Engineer / DevOps / Backend Test & Security Verification  
-**Phạm vi phụ trách:** U012 (Sprint 1), U016 (Sprint 2), U020 (Sprint 2), U024 (Sprint 3), U030-T3 (Sprint 4)
+**Phạm vi phụ trách:** U012 (Sprint 1), U016 (Sprint 2), U020 (Sprint 2), U024 (Sprint 3), U030 / U033 / U036 (Sprint 4)
 
 ---
 
