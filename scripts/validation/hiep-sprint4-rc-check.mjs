@@ -2,9 +2,10 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { ROOT, buildIdentity, hash, writeJson } from './core.mjs';
 
-const RC_FILES = [
+export const RC_FILES = [
   'Dockerfile',
   'AIService/Dockerfile',
   'docker-compose.yml',
@@ -15,7 +16,7 @@ const RC_FILES = [
   'docs/RELEASE_RUNBOOK.md',
 ];
 
-const HANDOVER_FILES = [
+export const HANDOVER_FILES = [
   'docs/design/openapi.json',
   'docs/design/ERD.md',
   'docs/design/source-manifest.json',
@@ -28,7 +29,7 @@ const HANDOVER_FILES = [
   'scripts/validation/production-smoke.mjs',
 ];
 
-async function verifyFiles(files) {
+export async function verifyFiles(files) {
   const results = [];
   for (const rel of files) {
     const abs = path.join(ROOT, rel);
@@ -115,7 +116,9 @@ async function main() {
   console.log('================================================================================\n');
 }
 
-main().catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });
+}

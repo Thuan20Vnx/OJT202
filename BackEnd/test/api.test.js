@@ -4288,6 +4288,34 @@ describe('Hiệp – U030: Bảo mật và kiểm thử phân quyền ngăn lộ
     assert.equal((await replay.get('/me')).status, 401);
     assert.equal((await replay.post('/auth/refresh')).status, 401);
   });
+
+  test('phân quyền weekly capacity (PR #25): Viewer bị chặn 403, Admin không sửa được Owner, người ngoài nhận 404', async () => {
+    const { owner, member, admin, other, ws } = await permissionFixture();
+    const viewer = await new Client().login('khanh.linh@nhom24.edu.vn');
+    const week = '2026-11-30';
+
+    // 1. Viewer không được tự cập nhật capacity của chính mình (403)
+    const viewerSelf = await viewer.patch(`/workspaces/${ws}/members/${seed.users.linh.id}/capacity/${week}`, { hours: 10, version: 0 });
+    assert.equal(viewerSelf.status, 403);
+
+    // 2. Member thường tự cập nhật capacity thành công (200)
+    const memberSelf = await member.patch(`/workspaces/${ws}/members/${seed.users.nhu.id}/capacity/${week}`, { hours: 24, version: 0 });
+    assert.equal(memberSelf.status, 200);
+    assert.equal(memberSelf.data.capacity.hours, 24);
+
+    // 3. Member khác không có vai trò PM bị chặn sửa capacity đồng nghiệp (403)
+    const otherUpdate = await other.patch(`/workspaces/${ws}/members/${seed.users.nhu.id}/capacity/${week}`, { hours: 12, version: 1 });
+    assert.equal(otherUpdate.status, 403);
+
+    // 4. Workspace Admin không thể sửa capacity của Owner (403)
+    const adminOnOwner = await admin.patch(`/workspaces/${ws}/members/${seed.users.maianh.id}/capacity/${week}`, { hours: 30, version: 0 });
+    assert.equal(adminOnOwner.status, 403);
+
+    // 5. Người ngoài workspace truy cập capacity nhận 404
+    const outsider = await new Client().login('hiep@nhom24.edu.vn');
+    assert.equal((await outsider.get(`/workspaces/${ws}/members/${seed.users.nhu.id}/capacity/${week}`)).status, 404);
+    assert.equal((await owner.get(`/workspaces/${ws}/members/${seed.users.nhu.id}/capacity/${week}`)).data.capacity.hours, 24);
+  });
 });
 
 // =============================================================================
