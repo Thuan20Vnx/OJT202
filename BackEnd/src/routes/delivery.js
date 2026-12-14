@@ -7,6 +7,7 @@ import { withWorkspaceLock } from '../services/membership.js';
 import { logActivityIn } from '../services/activity.js';
 import { emitProject } from '../services/realtime.js';
 import { capacityWeek, currentCapacityWeek } from '../services/capacity.js';
+import { teamWorkload } from '../services/team-workload.js';
 import { badRequest, conflict, forbidden, notFound, pagination, parse } from '../utils/http.js';
 import { dateKey, isCalendarDate, parseDate } from '../utils/dates.js';
 import { plainText } from '../utils/security.js';
@@ -145,31 +146,22 @@ router.get('/workspaces/:wsId/team-workload', middlewareWorkspace(), async (req,
   const workspace = req.ws.workspace.id;
   const week = req.query.week || currentCapacityWeek();
   const weekStart = capacityWeek(week);
-  const start = parseDate(week); const end = new Date(start.getTime() + 7 * 86400000);
   const projects = await prisma.project.findMany({ where: { workspace, memberships: { some: { user: req.user.id } } }, include: { memberships: { select: { user: true, role: true } } } });
   const ids = projects.map((p) => p.id);
   const [tasks, members, capacities, logs] = await Promise.all([
     prisma.task.findMany({ where: { project: { in: ids }, deletedAt: null }, include: { contributors: true }, orderBy: [{ priority: 'desc' }, { dueDate: 'asc' }] }),
     prisma.membership.findMany({ where: { workspace, user: { in: [...new Set(projects.flatMap((p) => p.memberships.map((m) => m.user)))] } }, include: { userRef: { select: person } } }),
     prisma.weeklyCapacity.findMany({ where: { workspace, weekStart } }),
-    prisma.taskDailyUpdate.findMany({ where: { taskRef: { project: { in: ids }, deletedAt: null }, workDate: { gte: weekStart, lt: new Date(weekStart.getTime() + 7 * 86400000) } }, select: { user: true, hours: true, task: true } }),
+    prisma.taskDailyUpdate.findMany({ where: { taskRef: { project: { in: ids }, deletedAt: null }, workDate: { gte: weekStart, lt: new Date(weekStart.getTime() + 7 * 86400000) } }, select: { user: true, hours: true, task: true, workDate: true } }),
   ]);
-  const people = members.map((m) => {
-    const assigned = tasks.filter((t) => t.contributors.length ? t.contributors.some((c) => c.user === m.user) : t.assignee === m.user);
-    const open = assigned.filter((t) => t.status !== 'done');
-    const scheduled = open.filter((t) => projects.find((p) => p.id === t.project)?.status === 'active' && !tasks.some((c) => c.parent === t.id) && t.dueDate && t.dueDate < end && (!t.plannedStartDate || t.plannedStartDate < end));
-    const remaining = (t) => t.contributors.length ? t.contributors.find((c) => c.user === m.user)?.remainingHours ?? 0 : t.remainingHours ?? (t.estimateHours == null ? null : Math.max(0, t.estimateHours - t.spentHours));
-    const load = scheduled.reduce((sum, t) => sum + remaining(t), 0);
-    const available = capacities.find((c) => c.user === m.user)?.hours ?? m.weeklyHours;
-    return { user: m.userRef, available, remainingHours: load, missingEffortCount: scheduled.filter((t) => remaining(t) == null).length, loadPct: available ? Math.round(load / available * 100) : load ? null : 0, overloaded: load > available, loggedHours: logs.filter((l) => l.user === m.user).reduce((s, l) => s + l.hours, 0), noDueCount: open.filter((t) => !t.dueDate).length, roleByProject: projects.filter((p) => p.memberships.some((r) => r.user === m.user)).map((p) => ({ id: p.id, name: p.name, role: p.memberships.find((r) => r.user === m.user).role })), tasks: assigned.map((t) => ({ id: t.id, key: t.key, title: t.title, project: t.project, projectName: projects.find((p) => p.id === t.project)?.name, status: t.status, priority: t.priority, workType: t.workType, progressPct: t.progressPct, plannedStartDate: t.plannedStartDate, dueDate: t.dueDate, actualStartDate: t.actualStartDate, actualEndDate: t.actualEndDate, remainingHours: t.status === 'done' ? 0 : remaining(t) })) };
-  });
+  const result = teamWorkload({ week, tasks, projects, members, capacities, logs });
   // Lịch vắng trong tuần lấy từ vấn đề loại vắng mặt, chỉ trong các dự án người xem đọc được.
   const absences = await prisma.taskIssue.findMany({
     where: { project: { in: ids }, type: 'absence', status: 'open', startDate: { lt: new Date(weekStart.getTime() + 7 * 86400000) }, endDate: { gte: weekStart } },
     select: { affectedUser: true, startDate: true, endDate: true, title: true },
   });
-  for (const person of people) person.absences = absences.filter((a) => a.affectedUser === person.user.id);
-  res.json({ week, people, scope: 'readable-projects', note: 'Chỉ tổng hợp dự án bạn có quyền xem; không phải tổng tải toàn công ty nếu còn dự án ngoài quyền.' });
+  for (const person of result.people) person.absences = absences.filter((a) => a.affectedUser === person.user.id);
+  res.json({ ...result, scope: 'readable-projects', note: 'Chỉ tổng hợp dự án bạn có quyền xem; không phải tổng tải toàn công ty nếu còn dự án ngoài quyền.' });
 });
 
 router.get('/projects/:projectId/meetings', middlewareProject(), async (req, res) => {

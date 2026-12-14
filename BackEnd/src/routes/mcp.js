@@ -274,7 +274,7 @@ router.post('/projects/:projectId/plans', middlewareProject(), async (req, res) 
   assertManage(req.pa);
   await reportLimit(req.agentToken.id);
   const job = await jobOf(req, 'plan');
-  const limits = job && { goal: job.input.goal, deadline: job.input.deadline ?? undefined, people: job.input.people ?? undefined, maxHours: job.input.maxHours ?? undefined };
+  const limits = job && { goal: job.input.goal, deadline: job.input.deadline ?? undefined, people: job.input.people ?? undefined, maxHours: job.input.maxHours ?? undefined, hoursPerPerson: job.input.hoursPerPerson ?? null };
   const { items, agent, ...plan } = validateAgentPlan(job ? { ...req.body, ...limits } : req.body, req.user.timezone);
   const input = { ...plan, timezone: req.user.timezone, agent: (agent || req.agentToken.name).slice(0, 80) };
   const draft = await createAiDraft({ project: req.pa.project, user: req.user, type: 'plan', title: plan.goal.slice(0, 120), input, items });

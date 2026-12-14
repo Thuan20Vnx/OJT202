@@ -19,6 +19,18 @@ export default function DraftItems({ draft, setDraft, members, title, onApproved
   const items = draft.items;
   const selected = items.filter((i) => i.selected);
   const hours = selected.reduce((s, i) => s + (i.estimateHours || 0), 0);
+  const personalLimit = draft.type === 'plan' ? draft.input?.hoursPerPerson : null;
+  const allocations = new Map();
+  let missingRecipients = 0;
+  for (const item of selected) {
+    const id = item.assignee?._id || item.assignee;
+    if (!id) { missingRecipients++; continue; }
+    const row = allocations.get(id) || { name: item.assignee?.name || members.find((m) => m._id === id)?.name || tr('Thành viên'), hours: 0 };
+    row.hours += item.estimateHours || 0;
+    allocations.set(id, row);
+  }
+  const overPersonalLimit = personalLimit != null && [...allocations.values()].some((p) => p.hours > personalLimit + 1e-9);
+  const budgetError = personalLimit == null ? '' : missingRecipients ? tr('Chọn người nhận cho mọi việc đã chọn trước khi duyệt.') : overPersonalLimit ? tr('Có người vượt giới hạn giờ của kế hoạch. Hãy phân công lại trước khi duyệt.') : allocations.size > draft.input.people ? tr('Số người nhận vượt giới hạn của kế hoạch.') : '';
 
   const patch = async (body) => {
     if (pending.current || readOnly || regenerating) return false;
@@ -70,7 +82,7 @@ export default function DraftItems({ draft, setDraft, members, title, onApproved
     if (saved) setEditing(null);
   };
   const approve = async () => {
-    if (pending.current || readOnly || regenerating || editing) return;
+    if (pending.current || readOnly || regenerating || editing || budgetError) return;
     pending.current = true;
     setBusy(true);
     try {
@@ -152,6 +164,12 @@ export default function DraftItems({ draft, setDraft, members, title, onApproved
         </span>
       </div>
       <div className="space-y-3 pb-24">
+        {personalLimit != null && <div className="rounded-lg border border-blue-100 bg-blue-50 p-3 text-body-sm">
+          <p>{tr('Giới hạn {0} giờ/người · Tổng ngân sách {1} giờ', [personalLimit, draft.input.maxHours])}</p>
+          {[...allocations.entries()].map(([id, p]) => <p key={id} className={p.hours > personalLimit + 1e-9 ? 'font-semibold text-rose-700' : 'text-slate-700'}>{p.name}: {Number(p.hours.toFixed(2))}/{personalLimit} {tr('giờ')}</p>)}
+        </div>}
+        {!readOnly && budgetError && <Notice tone="warn">{budgetError}</Notice>}
+        {draft.type === 'plan' && personalLimit == null && draft.input?.maxHours != null && <p className="text-body-sm text-slate-500">{tr('Bản nháp cũ dùng tổng ngân sách {0} giờ; chưa áp dụng giới hạn giờ mỗi người.', [draft.input.maxHours])}</p>}
         {items.map((it) =>
           editing === it.key && !readOnly ? (
             <div key={it.key} className="card border-blue-300 p-4 ring-2 ring-blue-100">
@@ -210,6 +228,7 @@ export default function DraftItems({ draft, setDraft, members, title, onApproved
                   disabled={readOnly}
                   className="form-checkbox mt-1 h-4 w-4 rounded text-blue-600"
                   checked={it.selected}
+                  aria-label={tr('Chọn công việc {0}', [it.title])}
                   onChange={(e) => patch({ items: [{ key: it.key, selected: e.target.checked }] })}
                 />
                 <div className="min-w-0 flex-1">
@@ -274,7 +293,7 @@ export default function DraftItems({ draft, setDraft, members, title, onApproved
             <button className="btn-outline" onClick={onRegenerate} disabled={regenerating}>
               {regenerating ? <Spinner /> : <Icon name="refresh" size={16} />}{tr(" Tạo lại")}</button>
           )}
-          <button className="btn-primary" onClick={approve} disabled={busy || !!editing || !selected.length} title={editing ? tr("Lưu hoặc hủy chỉnh sửa trước khi duyệt") : undefined}>
+          <button className="btn-primary" onClick={approve} disabled={busy || !!editing || !selected.length || !!budgetError} title={editing ? tr("Lưu hoặc hủy chỉnh sửa trước khi duyệt") : budgetError || undefined}>
             {busy ? <Spinner /> : <Icon name="check_circle" size={16} />}{tr("Duyệt & tạo ")}{selected.length}{tr(" công việc")}</button>
         </div>
       )}

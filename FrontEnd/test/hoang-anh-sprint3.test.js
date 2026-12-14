@@ -21,6 +21,21 @@ async function mount(t, element) {
 }
 const original = { _id: 'draft', status: 'draft', version: 4, items: [{ key: 'one', title: 'Tên cũ', selected: true, priority: 'medium' }] };
 
+test('U021: personal budget prevents approval before recipients are selected or when one person exceeds 60h', async (t) => {
+  const draft = { ...original, type: 'plan', input: { people: 4, hoursPerPerson: 60, maxHours: 240 }, items: [
+    { ...original.items[0], estimateHours: 40, assignee: { _id: 'nhu', name: 'Như' } },
+    { ...original.items[0], key: 'two', estimateHours: 30, assignee: { _id: 'nhu', name: 'Như' } },
+  ] };
+  const tree = await mount(t, React.createElement(DraftItems, { draft, setDraft() {}, members: [], canManage: true }));
+  assert.match(text(tree.root), /Như: 70\/60/);
+  assert.equal(button(tree, 'Duyệt & tạo').props.disabled, true);
+  await act(() => tree.update(React.createElement(DraftItems, { draft: { ...draft, items: [draft.items[0], { ...draft.items[1], assignee: { _id: 'dat', name: 'Đạt' } }] }, setDraft() {}, members: [], canManage: true })));
+  assert.equal(button(tree, 'Duyệt & tạo').props.disabled, false);
+  await act(() => tree.update(React.createElement(DraftItems, { draft: { ...draft, items: [{ ...draft.items[0], assignee: null }] }, setDraft() {}, members: [], canManage: true })));
+  assert.equal(button(tree, 'Duyệt & tạo').props.disabled, true);
+  assert.match(text(tree.root), /Chọn người nhận cho mọi việc/);
+});
+
 test('U021: lỗi 409 giữ nội dung sửa và version gốc; chỉ tải bản mới khi người dùng chọn', async (t) => {
   const patch = t.mock.method(api, 'patch', async () => { throw new ApiError(409, 'Bản nháp đã thay đổi'); });
   const get = t.mock.method(api, 'get', async () => ({ draft: { ...original, version: 5 } }));

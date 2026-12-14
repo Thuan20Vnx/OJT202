@@ -102,6 +102,9 @@ export default function CreateTaskModal({ open, onClose, defaultStatus, projectI
   const files = useRef(null);
   const [picked, setPicked] = useState([]);
   const submitting = useRef(false);
+  const continuation = useRef(null);
+  const [partial, setPartial] = useState(false);
+  const [uncertain, setUncertain] = useState(false);
   const canCreate = info?.access?.canManage === true && (forcedProject || canManageProject);
 
   useEffect(() => {
@@ -110,8 +113,11 @@ export default function CreateTaskModal({ open, onClose, defaultStatus, projectI
       setErrors({});
       setPicked([]);
       setNewSub('');
+      continuation.current = null;
+      setPartial(false);
+      setUncertain(false);
     }
-  }, [open, defaultStatus]);
+  }, [open, defaultStatus, pid]);
   useEffect(() => {
     if (!open || !pid) return undefined;
     let active = true;
@@ -122,9 +128,14 @@ export default function CreateTaskModal({ open, onClose, defaultStatus, projectI
   const set = (k) => (v) => setF((s) => ({ ...s, [k]: v?.target ? v.target.value : v }));
   const collaborators = f.collaborators.filter((id) => id !== f.assignee);
   const workers = (info?.project?.members || []).filter((m) => m.role !== 'viewer' && m.projectRole !== 'viewer');
+  const close = () => {
+    if (submitting.current) return;
+    if (continuation.current) onCreated?.(continuation.current.task);
+    onClose();
+  };
 
   const submit = async () => {
-    if (submitting.current || !canCreate) return;
+    if (submitting.current || !canCreate || uncertain) return;
     if (!f.title.trim()) return setErrors({ title: tr("Vui lòng nhập tên công việc") });
     if (collaborators.length && !f.assignee) return setErrors({ assignee: tr("Chọn người chịu trách nhiệm chính trước") });
     if (collaborators.length && !(Number(f.estimateHours) > 0)) return setErrors({ estimateHours: tr("Nhập giờ ước lượng để chia cho những người cùng làm") });
@@ -133,7 +144,7 @@ export default function CreateTaskModal({ open, onClose, defaultStatus, projectI
     setBusy(true);
     setErrors({});
     try {
-      const { task } = await api.post(`/projects/${pid}/tasks`, {
+      const task = continuation.current?.task || (await api.post(`/projects/${pid}/tasks`, {
         title: f.title,
         description: f.description,
         acceptance_criteria: f.acceptanceCriteria,
@@ -149,21 +160,30 @@ export default function CreateTaskModal({ open, onClose, defaultStatus, projectI
         labels: f.labels,
         ...(collaborators.length && { collaborators }),
         ...(f.sprint !== null && { sprint: f.sprint }),
-      });
-      for (const title of f.subtasks) await api.post(`/projects/${pid}/tasks`, { title, parent: task._id, assignee: f.assignee || null });
+      })).task;
+      continuation.current ||= { task, nextChild: 0, subtasks: [...f.subtasks], assignee: f.assignee || null };
+      while (continuation.current.nextChild < continuation.current.subtasks.length) {
+        const title = continuation.current.subtasks[continuation.current.nextChild];
+        await api.post(`/projects/${pid}/tasks`, { title, parent: task._id, assignee: continuation.current.assignee });
+        continuation.current.nextChild++;
+      }
       if (picked.length) {
         const fd = new FormData();
         picked.forEach((p) => fd.append('files', p));
         fd.append('task', task._id);
-        await api.upload(`/projects/${pid}/documents/upload`, fd).catch((e) => toast(e.message, 'error'));
+        await api.upload(`/projects/${pid}/documents/upload`, fd).catch((e) => toast(tr('Đã tạo {0}, nhưng tải tệp thất bại: {1}. Hãy mở công việc để tải lại tệp.', [task.key, e.message]), 'error'));
       }
       toast(tr("Đã tạo {0}", [task.key]));
+      continuation.current = null;
+      setPartial(false);
       onCreated?.(task);
       if (more) {
         setF(empty(f.status));
         setPicked([]);
       } else onClose();
     } catch (e) {
+      if (continuation.current) setPartial(true);
+      if (e.status == null || e.status === 0 || e.status >= 500) setUncertain(true);
       setErrors(e.fields || {});
       toast(e.message, 'error');
     } finally {
@@ -176,7 +196,7 @@ export default function CreateTaskModal({ open, onClose, defaultStatus, projectI
   return (
     <Modal
       open={open}
-      onClose={() => !submitting.current && onClose()}
+      onClose={close}
       width="max-w-5xl"
       bodyClass="p-0"
       title={
@@ -188,13 +208,15 @@ export default function CreateTaskModal({ open, onClose, defaultStatus, projectI
         <>
           <label className="mr-auto flex items-center gap-2 text-body-sm text-slate-600">
             <input type="checkbox" className="form-checkbox rounded text-blue-600" checked={more} onChange={(e) => setMore(e.target.checked)} />{tr("Tạo tiếp công việc khác")}</label>
-          <button className="btn-outline" onClick={onClose} disabled={busy}>{tr("Hủy")}</button>
-          <button className="btn-primary" onClick={submit} disabled={busy || !canCreate}>
-            {busy ? <Spinner /> : <Icon name="add" size={16} />}{tr("Tạo công việc")}</button>
+          <button className="btn-outline" onClick={close} disabled={busy}>{partial ? tr('Đóng') : tr("Hủy")}</button>
+          <button className="btn-primary" onClick={uncertain ? close : submit} disabled={busy || !canCreate}>
+            {busy ? <Spinner /> : <Icon name="add" size={16} />}{uncertain ? tr('Kiểm tra trước khi tạo lại') : partial ? tr('Thử lại phần còn lại') : tr("Tạo công việc")}</button>
         </>
       }
     >
-      <div className="grid md:grid-cols-[1fr_320px]">
+      {partial && !uncertain && <p role="alert" className="m-5 rounded-lg bg-amber-50 p-3 text-body-sm text-amber-900">{tr('Công việc {0} đã được tạo. Một phần công việc con chưa hoàn tất; thử lại sẽ tiếp tục phần còn lại, không tạo lại công việc chính.', [continuation.current?.task.key])}</p>}
+      {uncertain && <p role="alert" className="m-5 rounded-lg bg-amber-50 p-3 text-body-sm text-amber-900">{tr('Chưa xác nhận được kết quả lần gửi vừa rồi. Hãy kiểm tra bảng hoặc chi tiết công việc trước khi tạo lại để tránh trùng dữ liệu. Nội dung đang nhập được giữ trong biểu mẫu này.')}</p>}
+      <fieldset disabled={busy || partial || uncertain} className="grid min-w-0 md:grid-cols-[1fr_320px]">
         <div className="space-y-5 p-5">
           {!info && <p role="status" className="text-body-sm text-slate-500">{tr("Đang tải quyền và thành viên dự án. Nếu không tải được, đóng rồi mở lại để thử lại.")}</p>}
           {info && !canCreate && <p role="alert" className="text-body-sm text-rose-600">{tr("Chỉ PM của dự án đang hoạt động được tạo công việc.")}</p>}
@@ -343,11 +365,11 @@ export default function CreateTaskModal({ open, onClose, defaultStatus, projectI
             <p className="flex items-center gap-1.5 text-label-md font-semibold text-purple-700">
               <Icon name="auto_awesome" size={16} />{tr(" Gợi ý từ Trợ lý AI")}</p>
             <p className="mt-1 text-body-sm text-purple-800">{tr("Tạo nhanh nhiều công việc từ một mục tiêu.")}</p>
-            <Link to="/ai" onClick={onClose} className="mt-1 inline-block text-label-md font-semibold text-purple-700 underline">{tr("Mở Lập kế hoạch")}</Link>
+            <Link to="/ai" aria-disabled={busy || partial || uncertain} onClick={(e) => { if (busy || partial || uncertain) e.preventDefault(); else onClose(); }} className="mt-1 inline-block text-label-md font-semibold text-purple-700 underline">{tr("Mở Lập kế hoạch")}</Link>
           </div>
           {me && <p className="text-label-md font-normal text-slate-400">{tr("Người tạo: ")}{me.name}</p>}
         </div>
-      </div>
+      </fieldset>
     </Modal>
   );
 }

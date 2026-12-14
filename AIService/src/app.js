@@ -26,6 +26,7 @@ const FEATURES = {
       deadline: isoDate.nullish(),
       people: z.number().int().min(1).max(50).nullish(),
       maxHours: z.number().min(1).max(5000).nullish(),
+      hoursPerPerson: z.number().min(1).max(5000).nullish(),
       timezone,
       members,
     }),

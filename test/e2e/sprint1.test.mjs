@@ -923,6 +923,14 @@ test('Hoàng Anh Sprint 3: planner hai tab, duyệt một lần, lý do xử lý
     assert.equal(generated.status(), 201);
     const draft = (await generated.json()).draft;
     assert.equal(await db.prisma.task.count({ where: { project: project._id } }), 0);
+    // Only approve the item assigned in this scenario; new personal budgets
+    // deliberately block approving unassigned items.
+    const firstChoice = page.getByRole('checkbox', { name: `Chọn công việc ${draft.items[0].title}`, exact: true });
+    await page.getByRole('checkbox', { name: 'Chọn tất cả', exact: true }).click();
+    await expect(firstChoice).not.toBeChecked();
+    await firstChoice.click();
+    await expect(firstChoice).toBeChecked();
+    await expect(page.getByRole('button', { name: /Duyệt & tạo/ })).toBeDisabled();
     await page.getByTitle('Sửa', { exact: true }).first().click();
     await page.getByLabel('Tên công việc', { exact: true }).fill('Nội dung Hoàng Anh chưa lưu');
     const second = await ctx.newPage();
@@ -938,7 +946,9 @@ test('Hoàng Anh Sprint 3: planner hai tab, duyệt một lần, lý do xử lý
     await expect(page.getByRole('button', { name: 'Tải bản mới', exact: true })).toBeVisible();
     await expect(page.getByLabel('Tên công việc', { exact: true })).toHaveValue('Nội dung Hoàng Anh chưa lưu');
     await page.getByRole('button', { name: 'Tải bản mới', exact: true }).click();
-    await page.getByTitle('Sửa', { exact: true }).first().click();
+    await expect(page.getByLabel('Tên công việc', { exact: true })).toHaveCount(0);
+    const selectedCard = page.locator('div.card').filter({ has: page.getByRole('checkbox', { name: 'Chọn công việc Đã sửa từ tab hai', exact: true }) }).last();
+    await selectedCard.getByTitle('Sửa', { exact: true }).click();
     await page.getByLabel('Tên công việc', { exact: true }).fill('Hoàng Anh duyệt công việc có AC');
     await page.getByRole('button', { name: 'Chọn người nhận', exact: true }).click();
     await page.getByRole('button', { name: /Mai Anh/ }).last().click();
@@ -951,7 +961,7 @@ test('Hoàng Anh Sprint 3: planner hai tab, duyệt một lần, lý do xử lý
     await expect(page.getByText('Đã duyệt – đã tạo công việc', { exact: true })).toBeVisible();
     const retry = await ctx.request.post(`/api/ai/drafts/${draft._id}/approve`, { headers, data: { version: 3 } });
     assert.equal(retry.status(), 200);
-    assert.equal(await db.prisma.task.count({ where: { project: project._id } }), draft.items.length);
+    assert.equal(await db.prisma.task.count({ where: { project: project._id } }), 1);
     assert.equal(await db.prisma.task.count({ where: { project: project._id, assignee: seed.users.maianh.id } }), 1);
     await second.close();
 
@@ -997,7 +1007,7 @@ test('Hoàng Anh Sprint 3: planner hai tab, duyệt một lần, lý do xử lý
     await page.screenshot({ path: path.join(artifacts, 'hoang-anh-sprint3-meeting.png'), fullPage: true });
     await page.getByRole('button', { name: /Duyệt & tạo/ }).click();
     await expect(page.getByText('Đã duyệt – đã tạo công việc', { exact: true })).toBeVisible();
-    assert.equal(await db.prisma.task.count({ where: { project: project._id } }), draft.items.length + 3);
+    assert.equal(await db.prisma.task.count({ where: { project: project._id } }), 4); // 1 selected plan item + 1 risk source + 2 meeting items
     assert.deepEqual(errors, []);
   } catch (e) {
     await page.screenshot({ path: path.join(artifacts, 'hoang-anh-sprint3-failure.png'), fullPage: true });

@@ -349,9 +349,13 @@ describe('Sprint, tiến độ, vấn đề, đóng góp', () => {
     assert.equal(week.absences.length, 1);
     // Tester ảo: việc đã Hoàn thành không còn giờ "còn lại" trên trang tải.
     const doneTask = (await owner.post(`/projects/${project._id}/tasks`, { title: 'Xong rồi', assignee: a.id, estimateHours: 3 })).data.task;
+    // A Done task appears in this week's list when it has this week's worklog.
+    await db.prisma.taskDailyUpdate.create({ data: { task: doneTask._id, user: a.id, workDate: new Date(today), hours: 1, completed: 'Đã hoàn tất công việc', progressPct: 100 } });
     await db.prisma.task.update({ where: { id: doneTask._id }, data: { status: 'done', remainingHours: 1 } });
     const listed = (await owner.get(`/workspaces/${ws._id}/team-workload`)).data.people.find((p) => p.user._id === a.id).tasks.find((t) => t._id === doneTask._id);
     assert.equal(listed.remainingHours, 0);
+    assert.equal(listed.countedInLoad, false);
+    assert.equal(listed.loggedHours, 1);
 
     const outsider = await user('Ngoai');
     assert.equal((await outsider.get(url)).status, 404);

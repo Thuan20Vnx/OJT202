@@ -6,6 +6,7 @@ import { assertManage, assertWrite, middlewareProject, projectAccess } from '../
 import { logActivityIn } from '../services/activity.js';
 import { withWorkspaceLock } from '../services/membership.js';
 import { runAi, usageToday } from '../services/ai/gateway.js';
+import { normalizePlanBudget, assertPersonalPlanBudget } from '../services/ai/plan-budget.js';
 import { annotateConversation, collectSources, reportSourceRevision, sourceFingerprint } from '../services/ai/qa.js';
 import { createAiDraft, loadDraft, plainJson, projectMembers } from '../services/ai/drafts.js';
 import { buildReportData } from '../services/ai/report.js';
@@ -49,15 +50,16 @@ const createDraft = (req, type, title, input, items) =>
 
 router.post('/projects/:projectId/ai/plan', middlewareProject(), async (req, res) => {
   assertManage(req.pa);
-  const body = parse(
+  const body = normalizePlanBudget(parse(
     z.object({
       goal: z.string().trim().min(5, 'Mục tiêu quá ngắn').max(2000),
       deadline: z.string().nullable().optional(),
       people: z.number().int().min(1).max(50).nullable().optional(),
       maxHours: z.number().min(1).max(5000).nullable().optional(),
+      hoursPerPerson: z.number().min(1).max(5000).nullable().optional(),
     }),
     req.body,
-  );
+  ));
   if (body.deadline && !isDateInput(body.deadline)) throw badRequest('Hạn hoàn thành không hợp lệ');
   const deadline = body.deadline ? parseDate(body.deadline, req.user.timezone, true) : null;
   if (deadline && deadline.getTime() < Date.now()) throw badRequest('Hạn hoàn thành kế hoạch đã qua');
@@ -66,7 +68,7 @@ router.post('/projects/:projectId/ai/plan', middlewareProject(), async (req, res
     workspaceId: req.pa.project.workspace,
     userId: req.user.id,
     feature: 'planner',
-    payload: { goal: body.goal, deadline: deadline?.toISOString() ?? null, people: body.people ?? null, maxHours: body.maxHours ?? null, members, timezone: req.user.timezone },
+    payload: { goal: body.goal, deadline: deadline?.toISOString() ?? null, people: body.people ?? null, maxHours: body.maxHours ?? null, hoursPerPerson: body.hoursPerPerson ?? null, members, timezone: req.user.timezone },
   });
   const draft = await createDraft(req, 'plan', body.goal.slice(0, 120), { ...body, deadline: deadline?.toISOString() ?? null, timezone: req.user.timezone }, out.items);
   res.status(201).json({ draft, meta: out._meta });
@@ -197,6 +199,7 @@ router.post('/ai/drafts/:id/approve', async (req, res) => {
     const projectMembers = await tx.projectMember.findMany({ where: { project: project.id, role: { not: 'viewer' } }, select: { user: true } });
     const activeUsers = await tx.user.findMany({ where: { id: { in: project.members }, isLocked: false }, select: { id: true } });
     const eligible = new Set(projectMembers.map((m) => m.user).filter((id) => members.some((m) => m.user === id) && activeUsers.some((u) => u.id === id)));
+    if (draft.status === 'draft' && draft.type === 'plan') assertPersonalPlanBudget(draft.input, draft.items.filter((it) => it.selected), eligible);
     if (draft.status === 'draft' && draft.type === 'plan' && draft.input?.people != null) {
       const recipients = new Set(draft.items.filter((it) => it.selected && eligible.has(it.assignee)).map((it) => it.assignee));
       if (recipients.size > draft.input.people) throw badRequest(`Số người nhận đã chọn vượt giới hạn ${draft.input.people} người của kế hoạch`);

@@ -29,7 +29,7 @@ function subjectOf(goal) {
 }
 
 /** Bộ lập kế hoạch nội bộ (không gọi mạng): phân rã theo mẫu quy trình phát triển phần mềm. */
-export function localPlan({ goal, maxHours, people, deadline, members, timezone = BUSINESS_TIMEZONE }) {
+export function localPlan({ goal, maxHours, hoursPerPerson, people, deadline, members, timezone = BUSINESS_TIMEZONE }) {
   const g = fold(goal);
   const subject = subjectOf(goal) || goal;
   const isPayment = /thanh toan|vnpay|momo|payment|checkout/.test(g);
@@ -81,7 +81,7 @@ export function localPlan({ goal, maxHours, people, deadline, members, timezone 
   steps.push({ kind: 'deploy', w: 0.6, title: 'Demo nội bộ và nghiệm thu', ac: ['Demo end-to-end trên staging'] });
 
   const items = steps.slice(0, 15);
-  const budget = maxHours || items.length * 6;
+  const budget = Math.min(maxHours || items.length * 6, hoursPerPerson != null ? items.length * hoursPerPerson : Infinity);
   const totalW = items.reduce((s, x) => s + x.w, 0);
   const team = members.slice(0, Math.max(1, people || members.length));
   const now = Date.now();
@@ -92,6 +92,17 @@ export function localPlan({ goal, maxHours, people, deadline, members, timezone 
   const order = raw.map((n, i) => ({ i, fraction: n - hours[i] })).sort((a, b) => b.fraction - a.fraction);
   const remainder = units - hours.reduce((a, b) => a + b, 0);
   for (let i = 0; i < remainder; i++) hours[order[i].i]++;
+  if (hoursPerPerson != null) {
+    const cap = Math.floor(hoursPerPerson * 100);
+    for (let i = 0; i < hours.length; i++) hours[i] = Math.min(hours[i], cap);
+    let left = units - hours.reduce((sum, h) => sum + h, 0);
+    while (left > 0) {
+      const room = hours.map((h, i) => h < cap ? i : -1).filter((i) => i >= 0);
+      if (!room.length) break;
+      const share = Math.max(1, Math.floor(left / room.length));
+      for (const i of room) { const extra = Math.min(share, cap - hours[i], left); hours[i] += extra; left -= extra; }
+    }
+  }
   return items.map((s, i) => {
     const due = deadline ? new Date(now + ((deadline - now) * (i + 1)) / items.length) : null;
     return {
@@ -113,6 +124,7 @@ export async function llmPlan(llm, input, signal) {
 Hạn hoàn thành: ${input.deadline ? dateKey(input.deadline, timezone) : 'KHÔNG CÓ (không được tự đặt hạn)'}
 Số người tham gia: ${input.people || 'không giới hạn'}
 Tổng giờ tối đa: ${input.maxHours || 'không giới hạn'}
+Giờ tối đa mỗi người trong toàn kế hoạch: ${input.hoursPerPerson || 'không giới hạn'}. Mỗi công việc phải nằm trong giới hạn này; chia nhỏ công việc lớn.
 Hôm nay: ${dateKey(new Date(), timezone)} (${timezone})
 Thành viên dự án:
 ${memberList}
@@ -157,6 +169,7 @@ Quy tắc: tổng estimateHours không vượt tổng giờ tối đa; assigneeI
     };
   });
   if (input.maxHours != null && items.reduce((sum, item) => sum + item.estimateHours, 0) > input.maxHours + 1e-9) throw new Error('AI trả tổng giờ vượt giới hạn kế hoạch');
+  if (input.hoursPerPerson != null && items.some((item) => item.estimateHours > input.hoursPerPerson + 1e-9)) throw new Error('AI trả công việc vượt giới hạn giờ mỗi người; cần chia nhỏ');
   return { items, inputTokens: out.inputTokens, outputTokens: out.outputTokens };
 }
 

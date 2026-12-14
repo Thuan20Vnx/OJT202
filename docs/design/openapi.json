@@ -11612,7 +11612,7 @@
         ],
         "summary": "GET /projects/{projectId}/ai/usage",
         "description": "Contract tuyến từ source. Xem schema validation tại handler; không suy diễn trường chưa mô tả.",
-        "x-source": "BackEnd/src/routes/ai.js:22",
+        "x-source": "BackEnd/src/routes/ai.js:23",
         "parameters": [
           {
             "in": "path",
@@ -11708,7 +11708,7 @@
         ],
         "summary": "GET /projects/{projectId}/ai/drafts",
         "description": "Contract tuyến từ source. Xem schema validation tại handler; không suy diễn trường chưa mô tả.",
-        "x-source": "BackEnd/src/routes/ai.js:35",
+        "x-source": "BackEnd/src/routes/ai.js:36",
         "parameters": [
           {
             "in": "path",
@@ -11804,7 +11804,7 @@
         ],
         "summary": "GET /ai/drafts/{id}",
         "description": "Contract tuyến từ source. Xem schema validation tại handler; không suy diễn trường chưa mô tả.",
-        "x-source": "BackEnd/src/routes/ai.js:41",
+        "x-source": "BackEnd/src/routes/ai.js:42",
         "parameters": [
           {
             "in": "path",
@@ -11898,7 +11898,7 @@
         ],
         "summary": "PATCH /ai/drafts/{id}",
         "description": "Chỉ chủ nháp đang là PM active. version bắt buộc; khóa workspace và trả 409 AI_DRAFT_CHANGED nếu tab cũ. Không chấp nhận key thiếu/trùng hoặc sửa excerpt; người nhận phải có ProjectRole/WorkspaceRole làm việc. Thành công tăng version và trả draft mới.",
-        "x-source": "BackEnd/src/routes/ai.js:105",
+        "x-source": "BackEnd/src/routes/ai.js:107",
         "parameters": [
           {
             "in": "path",
@@ -12101,7 +12101,7 @@
         ],
         "summary": "POST /projects/{projectId}/ai/plan",
         "description": "Chỉ PM active. AI trả 5–15 mục đủ title/description/AC/estimate; server kiểm schema và giới hạn trước lưu nháp. Không có deadline thì không tự đặt. Người nhận mặc định trống để PM chọn. Chưa tạo task/notification trước approve.",
-        "x-source": "BackEnd/src/routes/ai.js:50",
+        "x-source": "BackEnd/src/routes/ai.js:51",
         "parameters": [
           {
             "in": "path",
@@ -12250,7 +12250,7 @@
         ],
         "summary": "POST /ai/drafts/{id}/discard",
         "description": "Chỉ chủ nháp đang là PM active. version bắt buộc cho nháp còn mở; stale 409; không được hủy bản đã duyệt; hủy lặp là idempotent.",
-        "x-source": "BackEnd/src/routes/ai.js:142",
+        "x-source": "BackEnd/src/routes/ai.js:144",
         "parameters": [
           {
             "in": "path",
@@ -12377,7 +12377,7 @@
         ],
         "summary": "POST /ai/drafts/{id}/approve",
         "description": "Chỉ chủ nháp đang là PM active. version bắt buộc; nháp còn mở phải khớp. Kiểm tổng giờ, hạn và số người đã chọn; transaction tạo task/AC/remainingHours, audit, tăng version. UNIQUE(project,aiDraftItem) + lock bảo đảm duyệt lặp không tạo trùng; nháp approved trả lại kết quả đã duyệt, kể cả retry version cũ. Response có draft/created. Meeting kiểm hash nguồn và trích đoạn trước apply; người đã khóa/rời dự án/Viewer không nhận task. Kiểm lại phiên dưới user lock để sắp thứ tự với admin revoke.",
-        "x-source": "BackEnd/src/routes/ai.js:162",
+        "x-source": "BackEnd/src/routes/ai.js:164",
         "parameters": [
           {
             "in": "path",
@@ -12504,7 +12504,7 @@
         ],
         "summary": "POST /projects/{projectId}/ai/meeting",
         "description": "Chỉ PM active. title 1–200 ký tự, text 10–30.000 ký tự trim. Nguồn lưu tại draft.input.text cùng SHA-256 sourceHash và spanEncoding=utf-16; mỗi item có excerpt và sourceSpan {start,end} zero-based [start,end). Không suy đoán người khi trùng tên hoặc hạn khi nhiều ngày. Kiểm phiên/ACL sau AI, chỉ lưu nháp. Duyệt dùng chung CAS/transaction của planner; sourceSpan/excerpt không được sửa qua PATCH. Bản nháp cũ thiếu span được kiểm bằng excerpt nguyên văn.",
-        "x-source": "BackEnd/src/routes/ai.js:287",
+        "x-source": "BackEnd/src/routes/ai.js:290",
         "parameters": [
           {
             "in": "path",
@@ -12637,7 +12637,7 @@
         ],
         "summary": "GET /projects/{projectId}/ai/reports",
         "description": "Contract tuyến từ source. Xem schema validation tại handler; không suy diễn trường chưa mô tả.",
-        "x-source": "BackEnd/src/routes/ai.js:315",
+        "x-source": "BackEnd/src/routes/ai.js:318",
         "parameters": [
           {
             "in": "path",
@@ -12731,7 +12731,7 @@
         ],
         "summary": "POST /projects/{projectId}/ai/reports",
         "description": "Chỉ PM active. Canonical period_start/period_end là khoảng [start,end), date-only hiểu là 00:00 theo project.timezone, timestamp có offset giữ nguyên instant. Alias from/to: ngày cuối date-only bao gồm hết ngày bằng cách chuyển sang 00:00 ngày tiếp theo; to timestamp là exclusive. Không trộn hai bộ trường. Response mới có from/to, period_start/period_end, timezone snapshot và periodConvention=exclusive-end. Báo cáo cũ giữ legacy-inclusive, không viết lại số liệu. Số liệu/tóm tắt định lượng từ DB tại generatedAt; AI chỉ cung cấp đề xuất có nhãn. Kiểm lại nguồn, quyền, phiên sau AI; stats/generatedAt/period/timezone bất biến khi sửa nội dung.",
-        "x-source": "BackEnd/src/routes/ai.js:338",
+        "x-source": "BackEnd/src/routes/ai.js:341",
         "parameters": [
           {
             "in": "path",
@@ -12897,7 +12897,7 @@
         ],
         "summary": "GET /ai/reports/{id}",
         "description": "Contract tuyến từ source. Xem schema validation tại handler; không suy diễn trường chưa mô tả.",
-        "x-source": "BackEnd/src/routes/ai.js:330",
+        "x-source": "BackEnd/src/routes/ai.js:333",
         "parameters": [
           {
             "in": "path",
@@ -12991,7 +12991,7 @@
         ],
         "summary": "PATCH /ai/reports/{id}",
         "description": "Contract tuyến từ source. Xem schema validation tại handler; không suy diễn trường chưa mô tả.",
-        "x-source": "BackEnd/src/routes/ai.js:393",
+        "x-source": "BackEnd/src/routes/ai.js:396",
         "parameters": [
           {
             "in": "path",
@@ -13146,7 +13146,7 @@
         ],
         "summary": "DELETE /ai/reports/{id}",
         "description": "Contract tuyến từ source. Xem schema validation tại handler; không suy diễn trường chưa mô tả.",
-        "x-source": "BackEnd/src/routes/ai.js:441",
+        "x-source": "BackEnd/src/routes/ai.js:444",
         "parameters": [
           {
             "in": "path",
@@ -13253,7 +13253,7 @@
         ],
         "summary": "GET /projects/{projectId}/ai/sources",
         "description": "Contract tuyến từ source. Xem schema validation tại handler; không suy diễn trường chưa mô tả.",
-        "x-source": "BackEnd/src/routes/ai.js:453",
+        "x-source": "BackEnd/src/routes/ai.js:456",
         "parameters": [
           {
             "in": "path",
@@ -13395,7 +13395,7 @@
         ],
         "summary": "GET /projects/{projectId}/ai/conversations",
         "description": "Contract tuyến từ source. Xem schema validation tại handler; không suy diễn trường chưa mô tả.",
-        "x-source": "BackEnd/src/routes/ai.js:490",
+        "x-source": "BackEnd/src/routes/ai.js:493",
         "parameters": [
           {
             "in": "path",
@@ -13491,7 +13491,7 @@
         ],
         "summary": "GET /ai/conversations/{id}",
         "description": "Contract tuyến từ source. Xem schema validation tại handler; không suy diễn trường chưa mô tả.",
-        "x-source": "BackEnd/src/routes/ai.js:495",
+        "x-source": "BackEnd/src/routes/ai.js:498",
         "parameters": [
           {
             "in": "path",
@@ -13585,7 +13585,7 @@
         ],
         "summary": "DELETE /ai/conversations/{id}",
         "description": "Contract tuyến từ source. Xem schema validation tại handler; không suy diễn trường chưa mô tả.",
-        "x-source": "BackEnd/src/routes/ai.js:532",
+        "x-source": "BackEnd/src/routes/ai.js:535",
         "parameters": [
           {
             "in": "path",
@@ -13692,7 +13692,7 @@
         ],
         "summary": "POST /projects/{projectId}/ai/ask",
         "description": "Contract tuyến từ source. Xem schema validation tại handler; không suy diễn trường chưa mô tả.",
-        "x-source": "BackEnd/src/routes/ai.js:502",
+        "x-source": "BackEnd/src/routes/ai.js:505",
         "parameters": [
           {
             "in": "path",
@@ -13822,7 +13822,7 @@
         ],
         "summary": "GET /projects/{projectId}/delivery-timeline",
         "description": "Contract tuyến từ source. Xem schema validation tại handler; không suy diễn trường chưa mô tả.",
-        "x-source": "BackEnd/src/routes/delivery.js:31",
+        "x-source": "BackEnd/src/routes/delivery.js:32",
         "parameters": [
           {
             "in": "path",
@@ -13918,7 +13918,7 @@
         ],
         "summary": "GET /tasks/{id}/delivery",
         "description": "Contract tuyến từ source. Xem schema validation tại handler; không suy diễn trường chưa mô tả.",
-        "x-source": "BackEnd/src/routes/delivery.js:42",
+        "x-source": "BackEnd/src/routes/delivery.js:43",
         "parameters": [
           {
             "in": "path",
@@ -14014,7 +14014,7 @@
         ],
         "summary": "PUT /tasks/{id}/contributors",
         "description": "Contract tuyến từ source. Xem schema validation tại handler; không suy diễn trường chưa mô tả.",
-        "x-source": "BackEnd/src/routes/delivery.js:59",
+        "x-source": "BackEnd/src/routes/delivery.js:60",
         "parameters": [
           {
             "in": "path",
@@ -14178,7 +14178,7 @@
         ],
         "summary": "PUT /tasks/{id}/daily-updates/{date}",
         "description": "Contract tuyến từ source. Xem schema validation tại handler; không suy diễn trường chưa mô tả.",
-        "x-source": "BackEnd/src/routes/delivery.js:82",
+        "x-source": "BackEnd/src/routes/delivery.js:83",
         "parameters": [
           {
             "in": "path",
@@ -14353,7 +14353,7 @@
         ],
         "summary": "POST /tasks/{id}/issues",
         "description": "Contract tuyến từ source. Xem schema validation tại handler; không suy diễn trường chưa mô tả.",
-        "x-source": "BackEnd/src/routes/delivery.js:115",
+        "x-source": "BackEnd/src/routes/delivery.js:116",
         "parameters": [
           {
             "in": "path",
@@ -14510,7 +14510,7 @@
         ],
         "summary": "PATCH /tasks/{id}/issues/{issueId}",
         "description": "Contract tuyến từ source. Xem schema validation tại handler; không suy diễn trường chưa mô tả.",
-        "x-source": "BackEnd/src/routes/delivery.js:128",
+        "x-source": "BackEnd/src/routes/delivery.js:129",
         "parameters": [
           {
             "in": "path",
@@ -14658,7 +14658,7 @@
         ],
         "summary": "GET /workspaces/{wsId}/team-workload",
         "description": "Contract tuyến từ source. Xem schema validation tại handler; không suy diễn trường chưa mô tả.",
-        "x-source": "BackEnd/src/routes/delivery.js:144",
+        "x-source": "BackEnd/src/routes/delivery.js:145",
         "parameters": [
           {
             "in": "path",
@@ -14754,7 +14754,7 @@
         ],
         "summary": "GET /projects/{projectId}/meetings",
         "description": "Contract tuyến từ source. Xem schema validation tại handler; không suy diễn trường chưa mô tả.",
-        "x-source": "BackEnd/src/routes/delivery.js:175",
+        "x-source": "BackEnd/src/routes/delivery.js:167",
         "parameters": [
           {
             "in": "path",
@@ -14848,7 +14848,7 @@
         ],
         "summary": "POST /projects/{projectId}/meetings",
         "description": "Contract tuyến từ source. Xem schema validation tại handler; không suy diễn trường chưa mô tả.",
-        "x-source": "BackEnd/src/routes/delivery.js:206",
+        "x-source": "BackEnd/src/routes/delivery.js:198",
         "parameters": [
           {
             "in": "path",
@@ -15006,7 +15006,7 @@
         ],
         "summary": "PUT /projects/{projectId}/meetings/{meetingId}",
         "description": "Contract tuyến từ source. Xem schema validation tại handler; không suy diễn trường chưa mô tả.",
-        "x-source": "BackEnd/src/routes/delivery.js:207",
+        "x-source": "BackEnd/src/routes/delivery.js:199",
         "parameters": [
           {
             "in": "path",
@@ -15177,7 +15177,7 @@
         ],
         "summary": "POST /projects/{projectId}/meetings/{meetingId}/cancel",
         "description": "Contract tuyến từ source. Xem schema validation tại handler; không suy diễn trường chưa mô tả.",
-        "x-source": "BackEnd/src/routes/delivery.js:208",
+        "x-source": "BackEnd/src/routes/delivery.js:200",
         "parameters": [
           {
             "in": "path",
@@ -17241,7 +17241,7 @@
         ],
         "summary": "GET /projects/{projectId}/repo",
         "description": "Contract tuyến từ source. Xem schema validation tại handler; không suy diễn trường chưa mô tả.",
-        "x-source": "BackEnd/src/routes/agent.js:27",
+        "x-source": "BackEnd/src/routes/agent.js:28",
         "parameters": [
           {
             "in": "path",
@@ -17335,7 +17335,7 @@
         ],
         "summary": "PUT /projects/{projectId}/repo",
         "description": "Contract tuyến từ source. Xem schema validation tại handler; không suy diễn trường chưa mô tả.",
-        "x-source": "BackEnd/src/routes/agent.js:32",
+        "x-source": "BackEnd/src/routes/agent.js:33",
         "parameters": [
           {
             "in": "path",
@@ -17440,7 +17440,7 @@
         ],
         "summary": "DELETE /projects/{projectId}/repo",
         "description": "Contract tuyến từ source. Xem schema validation tại handler; không suy diễn trường chưa mô tả.",
-        "x-source": "BackEnd/src/routes/agent.js:57",
+        "x-source": "BackEnd/src/routes/agent.js:58",
         "parameters": [
           {
             "in": "path",
@@ -17547,7 +17547,7 @@
         ],
         "summary": "GET /projects/{projectId}/repo/progress",
         "description": "Contract tuyến từ source. Xem schema validation tại handler; không suy diễn trường chưa mô tả.",
-        "x-source": "BackEnd/src/routes/agent.js:64",
+        "x-source": "BackEnd/src/routes/agent.js:65",
         "parameters": [
           {
             "in": "path",
@@ -17643,7 +17643,7 @@
         ],
         "summary": "PATCH /projects/{projectId}/agent/settings",
         "description": "Contract tuyến từ source. Xem schema validation tại handler; không suy diễn trường chưa mô tả.",
-        "x-source": "BackEnd/src/routes/agent.js:69",
+        "x-source": "BackEnd/src/routes/agent.js:70",
         "parameters": [
           {
             "in": "path",
@@ -17750,7 +17750,7 @@
         ],
         "summary": "POST /projects/{projectId}/agent/suggest",
         "description": "Contract tuyến từ source. Xem schema validation tại handler; không suy diễn trường chưa mô tả.",
-        "x-source": "BackEnd/src/routes/agent.js:83",
+        "x-source": "BackEnd/src/routes/agent.js:84",
         "parameters": [
           {
             "in": "path",
@@ -17857,7 +17857,7 @@
         ],
         "summary": "GET /projects/{projectId}/agent/runs",
         "description": "Contract tuyến từ source. Xem schema validation tại handler; không suy diễn trường chưa mô tả.",
-        "x-source": "BackEnd/src/routes/agent.js:96",
+        "x-source": "BackEnd/src/routes/agent.js:97",
         "parameters": [
           {
             "in": "path",
@@ -17953,7 +17953,7 @@
         ],
         "summary": "POST /agent/runs/{id}/items/{key}/accept",
         "description": "Contract tuyến từ source. Xem schema validation tại handler; không suy diễn trường chưa mô tả.",
-        "x-source": "BackEnd/src/routes/agent.js:115",
+        "x-source": "BackEnd/src/routes/agent.js:116",
         "parameters": [
           {
             "in": "path",
@@ -18068,7 +18068,7 @@
         ],
         "summary": "POST /agent/runs/{id}/items/{key}/dismiss",
         "description": "Contract tuyến từ source. Xem schema validation tại handler; không suy diễn trường chưa mô tả.",
-        "x-source": "BackEnd/src/routes/agent.js:141",
+        "x-source": "BackEnd/src/routes/agent.js:142",
         "parameters": [
           {
             "in": "path",
@@ -18183,7 +18183,7 @@
         ],
         "summary": "GET /agent-tokens",
         "description": "Contract tuyến từ source. Xem schema validation tại handler; không suy diễn trường chưa mô tả.",
-        "x-source": "BackEnd/src/routes/agent.js:166",
+        "x-source": "BackEnd/src/routes/agent.js:167",
         "parameters": [],
         "responses": {
           "200": {
@@ -18268,7 +18268,7 @@
         ],
         "summary": "POST /agent-tokens",
         "description": "Contract tuyến từ source. Xem schema validation tại handler; không suy diễn trường chưa mô tả.",
-        "x-source": "BackEnd/src/routes/agent.js:171",
+        "x-source": "BackEnd/src/routes/agent.js:172",
         "parameters": [
           {
             "in": "header",
@@ -18367,7 +18367,7 @@
         ],
         "summary": "DELETE /agent-tokens/{id}",
         "description": "Contract tuyến từ source. Xem schema validation tại handler; không suy diễn trường chưa mô tả.",
-        "x-source": "BackEnd/src/routes/agent.js:177",
+        "x-source": "BackEnd/src/routes/agent.js:178",
         "parameters": [
           {
             "in": "path",
@@ -18474,7 +18474,7 @@
         ],
         "summary": "GET /agent/runner",
         "description": "Contract tuyến từ source. Xem schema validation tại handler; không suy diễn trường chưa mô tả.",
-        "x-source": "BackEnd/src/routes/agent.js:183",
+        "x-source": "BackEnd/src/routes/agent.js:184",
         "parameters": [],
         "responses": {
           "200": {
@@ -18561,7 +18561,7 @@
         ],
         "summary": "POST /agent/runner/disconnect",
         "description": "Contract tuyến từ source. Xem schema validation tại handler; không suy diễn trường chưa mô tả.",
-        "x-source": "BackEnd/src/routes/agent.js:187",
+        "x-source": "BackEnd/src/routes/agent.js:188",
         "parameters": [
           {
             "in": "header",
@@ -18660,7 +18660,7 @@
         ],
         "summary": "POST /projects/{projectId}/agent/jobs",
         "description": "Contract tuyến từ source. Xem schema validation tại handler; không suy diễn trường chưa mô tả.",
-        "x-source": "BackEnd/src/routes/agent.js:217",
+        "x-source": "BackEnd/src/routes/agent.js:219",
         "parameters": [
           {
             "in": "path",
@@ -18767,7 +18767,7 @@
         ],
         "summary": "GET /agent/jobs/{id}",
         "description": "Contract tuyến từ source. Xem schema validation tại handler; không suy diễn trường chưa mô tả.",
-        "x-source": "BackEnd/src/routes/agent.js:249",
+        "x-source": "BackEnd/src/routes/agent.js:252",
         "parameters": [
           {
             "in": "path",
@@ -18863,7 +18863,7 @@
         ],
         "summary": "POST /agent/jobs/{id}/cancel",
         "description": "Contract tuyến từ source. Xem schema validation tại handler; không suy diễn trường chưa mô tả.",
-        "x-source": "BackEnd/src/routes/agent.js:253",
+        "x-source": "BackEnd/src/routes/agent.js:256",
         "parameters": [
           {
             "in": "path",

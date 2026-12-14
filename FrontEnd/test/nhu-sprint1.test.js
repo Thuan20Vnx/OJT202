@@ -158,3 +158,39 @@ test('U009-T2: chưa tải được quyền thì không gửi tạo công việc
   await act(async () => button(tree, 'Tạo công việc').props.onClick());
   assert.equal(post.mock.callCount(), 0);
 });
+
+test('U009: retry after a failed child continues without recreating the parent or confirmed children', async (t) => {
+  stubReads(t);
+  let fail = true;
+  const post = t.mock.method(api, 'post', async (_url, body) => {
+    if (body.parent && body.title === 'Việc con 2' && fail) { fail = false; throw new ApiError(400, 'Yêu cầu tạo việc con chưa hợp lệ'); }
+    return { task: task(body.parent ? body.title : 'parent') };
+  });
+  const tree = await mount(t, app(React.createElement(CreateTaskModal, { open: true, onClose() {} })));
+  await act(() => tree.root.findAllByType('input').find((n) => n.props.maxLength === 200).props.onChange({ target: { value: 'Việc chính' } }));
+  const childInput = tree.root.findAllByType('input').find((n) => n.props.onKeyDown);
+  for (const value of ['Việc con 1', 'Việc con 2']) {
+    await act(() => childInput.props.onChange({ target: { value } }));
+    await act(() => childInput.props.onKeyDown({ key: 'Enter', preventDefault() {} }));
+  }
+  await act(async () => button(tree, 'Tạo công việc').props.onClick());
+  assert.match(label(tree.root), /đã được tạo/);
+  assert.equal(post.mock.calls.filter((c) => !c.arguments[1].parent).length, 1);
+  await act(async () => button(tree, 'Thử lại phần còn lại').props.onClick());
+  assert.equal(post.mock.calls.filter((c) => !c.arguments[1].parent).length, 1);
+  assert.equal(post.mock.calls.filter((c) => c.arguments[1].title === 'Việc con 1').length, 1);
+  assert.equal(post.mock.calls.filter((c) => c.arguments[1].title === 'Việc con 2').length, 2);
+});
+
+test('U009: an uncertain network result never silently resends a create request', async (t) => {
+  stubReads(t);
+  let closed = 0;
+  const post = t.mock.method(api, 'post', async () => { throw new ApiError(0, 'Mất kết nối'); });
+  const tree = await mount(t, app(React.createElement(CreateTaskModal, { open: true, onClose() { closed++; } })));
+  await act(() => tree.root.findAllByType('input').find((n) => n.props.maxLength === 200).props.onChange({ target: { value: 'Không tạo trùng' } }));
+  await act(async () => button(tree, 'Tạo công việc').props.onClick());
+  assert.match(label(tree.root), /Chưa xác nhận được kết quả/);
+  await act(() => button(tree, 'Kiểm tra trước khi tạo lại').props.onClick());
+  assert.equal(post.mock.callCount(), 1);
+  assert.equal(closed, 1);
+});
