@@ -13,6 +13,7 @@ import { unfinishedText, unfinishedWork } from '../lib/task-done.js';
 const DEFAULT = { assignee: 'me', status: '', priority: '', due: '', project: '', search: '' };
 
 function group(task) {
+  if (task.status === 'done') return tr('Đã hoàn thành');
   if (!task.dueDate) return tr("Không có hạn");
   const days = Math.round((sod(task.dueDate) - sod()) / 86400000);
   if (task.status !== 'done' && new Date(task.dueDate).getTime() < Date.now()) return tr("Quá hạn");
@@ -20,7 +21,7 @@ function group(task) {
   if (days >= 0 && new Date(task.dueDate) < dates.weekRange(new Date(), timeZone()).end) return tr("Tuần này");
   return tr("Sau này");
 }
-const getGroups = () => [tr("Quá hạn"), tr("Hôm nay"), tr("Tuần này"), tr("Sau này"), tr("Không có hạn")];
+const getGroups = () => [tr("Quá hạn"), tr("Hôm nay"), tr("Tuần này"), tr("Sau này"), tr("Không có hạn"), tr('Đã hoàn thành')];
 
 export default function MyTasks() {
   const { wsId } = useApp();

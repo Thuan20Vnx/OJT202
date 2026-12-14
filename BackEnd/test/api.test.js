@@ -12,7 +12,14 @@ import { smtpSandbox } from './helpers/smtp.js';
 
 process.env.NODE_ENV = 'test';
 process.env.MAIL_MODE = 'outbox';
-process.env.DATABASE_URL = '';
+// Optional isolated DB on an existing local PostgreSQL (e.g. Windows blocks initdb).
+// Never accept a developer/production database as the integration-test target.
+const testDatabaseUrl = process.env.TASKFLOW_TEST_DATABASE_URL || '';
+if (testDatabaseUrl) {
+  const target = new URL(testDatabaseUrl);
+  if (!['localhost', '127.0.0.1', '[::1]'].includes(target.hostname) || !/^\/taskflow_test_[a-z0-9_]+$/.test(target.pathname)) throw new Error('Test database must be local and named taskflow_test_*');
+}
+process.env.DATABASE_URL = testDatabaseUrl;
 const testUploads = await fs.mkdtemp(path.join(os.tmpdir(), 'taskflow-test-uploads-'));
 process.env.UPLOAD_DIR = testUploads;
 
@@ -166,7 +173,7 @@ describe('Nghiệp vụ nhóm phát triển: phân bổ, nhật ký, issue, work
     await owner.post(`/projects/${p2.data.project._id}/tasks`, { title: 'Task dự án hai', assignee: seed.users.nhu.id, estimateHours: 4, remainingHours: 4, dueDate: '2026-01-02' });
     const hidden = await owner.post(`/workspaces/${ws}/projects`, { name: 'Dự án riêng' });
     await owner.post(`/projects/${hidden.data.project._id}/tasks`, { title: 'Task không được lộ', estimateHours: 999 });
-    const r = await member.get(`/workspaces/${ws}/team-workload?week=2026-01-05`);
+    const r = await member.get(`/workspaces/${ws}/team-workload?week=2025-12-29`);
     assert.equal(r.status, 200, JSON.stringify(r.data));
     const user = r.data.people.find((p) => p.user._id === seed.users.nhu.id);
     assert.equal(user.remainingHours, 10);
@@ -175,6 +182,62 @@ describe('Nghiệp vụ nhóm phát triển: phân bổ, nhật ký, issue, work
     assert.equal(user.roleByProject.length, 2);
     assert.ok(r.data.people.every((p) => p.tasks.every((t) => t.project !== hidden.data.project._id)));
     assert.equal((await member.get(`/projects/${pid}/delivery-timeline?limit=1`)).data.tasks.length, 1);
+  });
+
+  test('workload theo tuần: quá hạn chỉ ở tuần hiện tại, tương lai độc lập, quá khứ có kế hoạch và nhật ký', async () => {
+    const { member, ws, create } = await permissionFixture();
+    const start = weekRange(new Date()).start;
+    const dayMs = 86400000;
+    const weekKey = (offset) => new Date(start.getTime() + offset * 7 * dayMs + 12 * 3600000).toISOString().slice(0, 10);
+    const due = (offset) => new Date(start.getTime() + (offset * 7 + 3) * dayMs).toISOString();
+    const old = await create({ assignee: seed.users.nhu.id, estimateHours: 8, remainingHours: 3, dueDate: due(-1) });
+    const completed = await create({ assignee: seed.users.nhu.id, estimateHours: 2, remainingHours: 0, dueDate: due(-1) });
+    await db.prisma.task.update({ where: { id: completed._id }, data: { status: 'done', progressPct: 100, completedAt: new Date(due(-1)) } });
+    const current = await create({ assignee: seed.users.nhu.id, estimateHours: 4, remainingHours: 4, dueDate: due(0) });
+    const next = await create({ assignee: seed.users.nhu.id, estimateHours: 6, remainingHours: 6, dueDate: due(1) });
+    const later = await create({ assignee: seed.users.nhu.id, estimateHours: 4, remainingHours: 4, dueDate: due(2) });
+    await db.prisma.weeklyCapacity.createMany({ data: [
+      { workspace: ws, user: seed.users.nhu.id, weekStart: new Date(weekKey(1)), hours: 12 },
+      { workspace: ws, user: seed.users.nhu.id, weekStart: new Date(weekKey(2)), hours: 0 },
+    ] });
+    await db.prisma.taskDailyUpdate.createMany({ data: [
+      { task: old._id, user: seed.users.nhu.id, workDate: new Date(weekKey(-1)), hours: 2, completed: 'Kết quả tuần trước', progressPct: 30 },
+      { task: current._id, user: seed.users.nhu.id, workDate: new Date(weekKey(0)), hours: 3, completed: 'Kết quả tuần này', progressPct: 50 },
+    ] });
+    const read = async (offset) => {
+      const response = await member.get(`/workspaces/${ws}/team-workload?week=${weekKey(offset)}`);
+      assert.equal(response.status, 200, JSON.stringify(response.data));
+      return { ...response.data, person: response.data.people.find((p) => p.user._id === seed.users.nhu.id) };
+    };
+    const past = await read(-1);
+    assert.equal(past.period, 'past');
+    assert.equal(past.loadBasis, 'planned');
+    assert.equal(past.person.loadHours, 10);
+    assert.equal(past.person.loggedHours, 2);
+    assert.deepEqual(past.person.tasks.map((t) => t._id).sort(), [old._id, completed._id].sort());
+    const present = await read(0);
+    assert.equal(present.period, 'current');
+    assert.equal(present.person.loadHours, 7);
+    assert.equal(present.person.carriedOverHours, 3);
+    assert.equal(present.person.loggedHours, 3);
+    const future = await read(1);
+    assert.equal(future.period, 'future');
+    assert.equal(future.person.loadHours, 6);
+    assert.equal(future.person.available, 12);
+    assert.equal(future.person.capacitySource, 'week');
+    assert.equal(future.person.loadPct, 50);
+    assert.equal(future.person.loggedHours, 0);
+    assert.deepEqual(future.person.tasks.map((t) => t._id), [next._id]);
+    const unavailable = (await read(2)).person;
+    assert.equal(unavailable.loadHours, 4);
+    assert.equal(unavailable.loadPct, null);
+    assert.equal(unavailable.overloaded, true);
+    assert.deepEqual(unavailable.tasks.map((t) => t._id), [later._id]);
+    const empty = (await read(3)).person;
+    assert.equal(empty.loadHours, 0);
+    assert.equal(empty.loadPct, 0);
+    assert.equal(empty.capacitySource, 'default');
+    assert.deepEqual(empty.tasks, []);
   });
 
   test('lịch họp: chống trùng xuyên dự án, hủy giải phóng lịch, kiểm quyền và stale version', async () => {
@@ -1011,6 +1074,39 @@ describe('Hoàng Anh Sprint 3 — planner và nguồn cảnh báo', () => {
     assert.ok(tasks.every((t) => t.acceptanceCriteria.length && t.remainingHours === t.estimateHours));
     assert.equal((await owner.post(`/ai/drafts/${draft._id}/discard`, { version: 3 })).status, 400);
     assert.equal((await db.prisma.aiDraft.findUnique({ where: { id: draft._id } })).workspace, ws);
+  });
+
+  test('U021: 4 người × 60h, chặn thiếu người nhận hoặc dồn quá 60h/người trước khi tạo việc', async () => {
+    const { owner, pid } = await permissionFixture();
+    const result = await owner.post(`/projects/${pid}/ai/plan`, { goal: 'Xây dựng luồng đăng nhập', people: 4, hoursPerPerson: 60 });
+    assert.equal(result.status, 201, JSON.stringify(result.data));
+    const draft = result.data.draft;
+    assert.equal(draft.input.maxHours, 240);
+    assert.equal(draft.input.hoursPerPerson, 60);
+    assert.equal((await owner.post(`/ai/drafts/${draft._id}/approve`, { version: 1 })).status, 400);
+    const patch = await owner.patch(`/ai/drafts/${draft._id}`, { version: 1, items: draft.items.map((it, i) => ({ key: it.key, selected: i < 2, estimateHours: i === 0 ? 40 : 30, assignee: seed.users.nhu.id })) });
+    assert.equal(patch.status, 200, JSON.stringify(patch.data));
+    const blocked = await owner.post(`/ai/drafts/${draft._id}/approve`, { version: 2 });
+    assert.equal(blocked.status, 400);
+    assert.match(blocked.data.error, /vượt giới hạn 60/);
+    assert.equal(await db.prisma.task.count({ where: { project: pid } }), 0);
+    const distributed = await owner.patch(`/ai/drafts/${draft._id}`, { version: 2, items: [{ key: draft.items[1].key, assignee: seed.users.dat.id }] });
+    assert.equal(distributed.status, 200);
+    const approved = await owner.post(`/ai/drafts/${draft._id}/approve`, { version: 3 });
+    assert.equal(approved.status, 200, JSON.stringify(approved.data));
+    assert.equal(approved.data.created.length, 2);
+  });
+
+  test('U011: bộ lọc sắp đến hạn khớp chỉ số, không lấy lại giờ đã quá hạn trong ngày', async () => {
+    const { member, ws, create } = await permissionFixture();
+    const now = Date.now();
+    await create({ assignee: seed.users.nhu.id, dueDate: new Date(now - 3600000).toISOString() });
+    const upcoming = await create({ assignee: seed.users.nhu.id, dueDate: new Date(now + 3600000).toISOString() });
+    const response = await member.get(`/workspaces/${ws}/my-tasks?due=week`);
+    assert.equal(response.status, 200);
+    const beforeEnd = new Date(upcoming.dueDate) < weekRange(new Date()).end;
+    assert.equal(response.data.total, beforeEnd ? 1 : 0);
+    assert.equal(response.data.summary.upcoming, response.data.total);
   });
 
   test('U021: từ chối project Viewer, mục không tồn tại, trùng key và trường không hỗ trợ', async () => {

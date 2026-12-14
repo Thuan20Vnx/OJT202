@@ -129,7 +129,7 @@ export default function Planner({ project, onUsage, disabled }) {
         goal: f.goal,
         deadline: f.deadline || null,
         people: f.people ? Number(f.people) : null,
-        maxHours: f.maxHours ? Number(f.maxHours) : null,
+        hoursPerPerson: f.maxHours ? Number(f.maxHours) : null,
       });
       if (current()) setDraft(d.draft);
       onUsage();
@@ -149,7 +149,7 @@ export default function Planner({ project, onUsage, disabled }) {
       if (!current()) return;
       setDraft(d.draft);
       const input = d.draft.input || {};
-      setF({ goal: input.goal || '', deadline: input.deadline ? isoDate(input.deadline) : '', people: input.people ?? '', maxHours: input.maxHours ?? '' });
+      setF({ goal: input.goal || '', deadline: input.deadline ? isoDate(input.deadline) : '', people: input.people ?? 1, maxHours: input.hoursPerPerson ?? (input.maxHours != null ? Math.round(input.maxHours / (input.people || 1) * 100) / 100 : '') });
     } catch (e) {
       if (current()) setError(e);
     } finally {
@@ -160,8 +160,9 @@ export default function Planner({ project, onUsage, disabled }) {
   const agentRun = useAgentRun({ project, onDone: (job) => open(job.resultId) });
   const code = useCodeSource(project);
 
-  const input = { goal: f.goal, deadline: f.deadline || null, people: f.people ? Number(f.people) : null, maxHours: f.maxHours ? Number(f.maxHours) : null, source: code.source };
-  const ready = f.goal.trim().length >= 5 && canWrite;
+  const input = { goal: f.goal, deadline: f.deadline || null, people: f.people ? Number(f.people) : null, hoursPerPerson: f.maxHours ? Number(f.maxHours) : null, source: code.source };
+  const totalBudget = Number(f.people) * Number(f.maxHours);
+  const ready = f.goal.trim().length >= 5 && canWrite && Number.isInteger(Number(f.people)) && Number(f.people) >= 1 && Number(f.people) <= 50 && Number(f.maxHours) >= 1 && Number.isFinite(totalBudget) && totalBudget <= 5000;
   const historyButton = <HistoryButton items={history.data?.drafts || []} error={history.error} loading={history.loading} onRetry={history.reload} onOpen={open} activeId={draft?._id} />;
 
   return (
@@ -188,12 +189,14 @@ export default function Planner({ project, onUsage, disabled }) {
                 <input type="date" aria-label={tr("Hạn hoàn thành")} className="input px-2" value={f.deadline} onChange={(e) => setF({ ...f, deadline: e.target.value })} />
               </Field>
               <Field label={tr("Người")}>
-                <input type="number" min="1" aria-label={tr("Số người tham gia")} className="input" value={f.people} onChange={(e) => setF({ ...f, people: e.target.value })} />
+                <input type="number" min="1" max="50" aria-label={tr("Số người tham gia")} className="input" value={f.people} onChange={(e) => setF({ ...f, people: e.target.value })} />
               </Field>
-              <Field label={tr("Giờ")}>
-                <input type="number" min="1" aria-label={tr("Tổng giờ tối đa")} className="input" value={f.maxHours} onChange={(e) => setF({ ...f, maxHours: e.target.value })} />
+              <Field label={tr('Giờ/người')}>
+                <input type="number" min="1" max="5000" aria-label={tr('Giờ tối đa mỗi người')} className="input" value={f.maxHours} onChange={(e) => setF({ ...f, maxHours: e.target.value })} />
               </Field>
             </div>
+            <p className="text-body-sm text-slate-600">{tr('{0} người × {1} giờ/người = {2} giờ tối đa cho toàn kế hoạch.', [f.people || '—', f.maxHours || '—', Number.isFinite(totalBudget) && totalBudget > 0 ? Number(totalBudget.toFixed(2)) : '—'])} {tr('Giới hạn này áp dụng cho cả kế hoạch; giờ khả dụng theo tuần được theo dõi riêng.')}</p>
+            {totalBudget > 5000 && <Notice tone="warn">{tr('Tổng ngân sách kế hoạch không được vượt 5000 giờ')}</Notice>}
             <RunButton
               run={agentRun}
               label={tr("Lập kế hoạch")}

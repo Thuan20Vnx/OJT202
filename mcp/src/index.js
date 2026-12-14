@@ -189,6 +189,7 @@ writeOnly.push(server.registerTool('submit_plan', {
     goal: z.string().min(5).max(2000).optional().describe('Mục tiêu của kế hoạch, dùng làm tiêu đề bản nháp (bỏ qua khi có jobId)'),
     deadline: z.string().max(40).optional().describe('Hạn hoàn thành cả kế hoạch, YYYY-MM-DD. Không có thì bỏ trống'),
     maxHours: z.number().min(1).max(5000).optional().describe('Tổng giờ tối đa; tổng estimateHours không được vượt'),
+    hoursPerPerson: z.number().min(1).max(5000).optional().describe('Giờ tối đa mỗi người trong kế hoạch; cần people. Tổng ngân sách = people × hoursPerPerson; PM phân công trong bản nháp.'),
     people: z.number().int().min(1).max(50).optional().describe('Số người tham gia tối đa'),
     agent: z.string().max(80).optional().describe('Tên agent, ví dụ "Claude Code"'),
     items: z.array(z.object({

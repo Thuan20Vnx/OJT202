@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { isDateInput, parseDate } from '../../utils/dates.js';
 import { badRequest, parse } from '../../utils/http.js';
+import { normalizePlanBudget } from './plan-budget.js';
 
 const text = (max) => z.string().max(max).refine((value) => !value.includes('\u0000'));
 const common = z.object({
@@ -72,10 +73,11 @@ const draftItem = z.object({
  * khác kết quả AI trên web, agent còn ngữ cảnh để chữa.
  */
 export function validateAgentPlan(body, timezone, now = new Date()) {
-  const plan = parse(z.object({
+  const plan = normalizePlanBudget(parse(z.object({
     goal: text(2000).trim().min(5, 'Mục tiêu quá ngắn'), deadline: dateInput, people: z.number().int().min(1).max(50).nullish(), maxHours: z.number().min(1).max(5000).nullish(),
+    hoursPerPerson: z.number().min(1).max(5000).nullish(),
     agent: agentName, items: z.array(draftItem).min(1, 'Kế hoạch cần ít nhất một công việc').max(15),
-  }).strict(), body);
+  }).strict(), body));
   const deadline = plan.deadline ? parseDate(plan.deadline, timezone, true) : null;
   if (deadline && deadline < now) throw badRequest('Hạn hoàn thành kế hoạch đã qua');
   const total = plan.items.reduce((sum, item) => sum + item.estimateHours, 0);

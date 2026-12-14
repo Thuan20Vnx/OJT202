@@ -101,3 +101,15 @@ test('U025: dùng API thống kê nhỏ, lỗi nguồn/lịch sử hiện rõ, k
   assert.match(text(tree.root), /Nguồn tạm lỗi/);
   assert.doesNotMatch(text(tree.root), /Chưa có cuộc hỏi đáp/);
 });
+
+test('U011: completed tasks with past deadlines are grouped as completed, never future work', async (t) => {
+  t.mock.method(api, 'get', async () => ({
+    items: [{ _id: 'done', key: 'TF-1', title: 'Đã nghiệm thu', status: 'done', priority: 'medium', dueDate: '2020-01-01T10:00:00Z', project: { _id: 'p', name: 'Website' }, subtasks: { total: 0, done: 0 }, blockedBy: [], permissions: { allowedStatuses: [], canUpdateProgress: false }, access: {} }],
+    total: 1, summary: { doneWeek: 1 },
+  }));
+  const tree = await mount(t, wrap(React.createElement(MyTasks)));
+  const groupButtons = tree.root.findAllByType('button').filter((n) => n.props['aria-expanded'] != null && /Đã hoàn thành|Sau này/.test(text(n)));
+  assert.equal(groupButtons.length, 1);
+  assert.match(text(groupButtons[0]), /Đã hoàn thành/);
+  assert.doesNotMatch(text(groupButtons[0]), /Sau này/);
+});

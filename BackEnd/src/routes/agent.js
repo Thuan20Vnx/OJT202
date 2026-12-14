@@ -2,6 +2,7 @@ import path from 'node:path';
 import { Router } from 'express';
 import { z } from 'zod';
 import { config } from '../config.js';
+import { normalizePlanBudget } from '../services/ai/plan-budget.js';
 import { isId, nextSeq, prisma } from '../db.js';
 import { assertActiveSession, requireAuth } from '../middleware/auth.js';
 import { assertAsk, assertManage, assertWrite, middlewareProject, projectAccess } from '../middleware/access.js';
@@ -207,6 +208,7 @@ const jobInputs = {
     deadline: z.string().refine(isDateInput, 'Hạn hoàn thành không hợp lệ').nullish(),
     people: z.number().int().min(1).max(50).nullish(),
     maxHours: z.number().min(1).max(5000).nullish(),
+    hoursPerPerson: z.number().min(1).max(5000).nullish(),
     source: sourceField,
   }).strict(),
   qa: z.object({ question: z.string().trim().min(3, 'Câu hỏi quá ngắn').max(1000), conversation: z.uuid().nullish(), source: sourceField }).strict(),
@@ -219,7 +221,8 @@ router.post('/projects/:projectId/agent/jobs', middlewareProject(), async (req, 
   // Hỏi đáp: mọi thành viên kể cả Viewer/Giảng viên (câu trả lời chỉ vào lịch sử của chính họ). Kế hoạch, biên bản: chỉ PM.
   if (body.kind === 'qa') assertAsk(req.pa);
   else assertManage(req.pa);
-  const input = parse(jobInputs[body.kind], body.input);
+  const parsedInput = parse(jobInputs[body.kind], body.input);
+  const input = body.kind === 'plan' ? normalizePlanBudget(parsedInput) : parsedInput;
   const project = req.pa.project;
   // Quản trị đã tắt Trợ lý AI của workspace thì cũng không giao việc cho agent.
   const workspace = await prisma.workspace.findUnique({ where: { id: project.workspace }, select: { ai: true } });

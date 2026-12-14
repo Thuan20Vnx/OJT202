@@ -23,7 +23,7 @@ export async function listMyTasks(req, res) {
   const eod = addDays(sod, 1, req.user.timezone);
   const { end: eow } = weekRange(now, req.user.timezone);
   if (due === 'today') where.dueDate = { gte: sod, lt: eod };
-  else if (due === 'week') where.dueDate = { gte: sod, lt: eow };
+  else if (due === 'week') where.dueDate = { gte: now, lt: eow };
   else if (due === 'overdue') {
     where.dueDate = { lt: now };
     where.status = { ...where.status, not: 'done' };
@@ -31,7 +31,7 @@ export async function listMyTasks(req, res) {
   if (search) where.OR = taskSearch(search);
   const { page, limit } = pagination(req.query, 20);
   const mineOr = [{ assignee: req.user.id }, { contributors: { some: { user: req.user.id } } }];
-  const weekAgo = new Date(sod.getTime() - 6 * 86400000);
+  const weekAgo = addDays(sod, -6, req.user.timezone);
   // 4 câu SQL thay vì 12 (U031, Supabase: số câu SQL là trần thông lượng): danh sách kèm mọi dữ liệu đi kèm trong
   // một câu include, việc chặn một câu, tổng số một câu, và 5 chỉ số tóm tắt đếm bằng JS trên các việc của mình.
   const [rows, total, mineRows] = await Promise.all([
