@@ -354,7 +354,9 @@ describe('Sprint, tiến độ, vấn đề, đóng góp', () => {
     await db.prisma.task.update({ where: { id: doneTask._id }, data: { status: 'done', remainingHours: 1 } });
     const listed = (await owner.get(`/workspaces/${ws._id}/team-workload`)).data.people.find((p) => p.user._id === a.id).tasks.find((t) => t._id === doneTask._id);
     assert.equal(listed.remainingHours, 0);
-    assert.equal(listed.countedInLoad, false);
+    assert.equal(listed.countedInLoad, true, 'giờ đã làm vẫn chiếm khả dụng của tuần hiện tại');
+    assert.equal(listed.allocatedHours, 0, 'Done không còn công sức tương lai');
+    assert.equal(listed.loadHours, 1, 'chỉ tính nhật ký, không tính giờ còn lại cũ của Done');
     assert.equal(listed.loggedHours, 1);
 
     const outsider = await user('Ngoai');

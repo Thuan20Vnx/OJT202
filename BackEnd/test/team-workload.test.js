@@ -32,7 +32,7 @@ test('workload: overdue carries only into the current week, not every future wee
   assert.deepEqual(empty.tasks, []);
 });
 
-test('workload: past weeks use planned effort, including Done; worklogs are dated independently', () => {
+test('workload: past weeks use only dated worklogs; current forecasts include time already spent', () => {
   const tasks = [task('past', '2026-11-27', { status: 'done', remainingHours: 0, estimateHours: 10 }), task('future', '2026-12-11')];
   const logs = [
     { task: 'past', user: 'nhu', workDate: new Date('2026-11-23'), hours: 2 },
@@ -40,15 +40,15 @@ test('workload: past weeks use planned effort, including Done; worklogs are date
     { task: 'future', user: 'nhu', workDate: new Date('2026-11-24'), hours: 1 },
   ];
   const past = calculate('2026-11-23', tasks, { logs });
-  assert.equal(past.loadBasis, 'planned');
-  assert.equal(past.people[0].loadHours, 10);
+  assert.equal(past.loadBasis, 'logged');
+  assert.equal(past.people[0].loadHours, 3);
   assert.equal(past.people[0].remainingHours, 0);
-  assert.equal(past.people[0].loadPct, 50);
+  assert.equal(past.people[0].loadPct, null);
   assert.equal(past.people[0].loggedHours, 3);
   assert.equal(past.people[0].logCount, 2);
-  assert.equal(past.people[0].tasks.find((t) => t.id === 'future').countedInLoad, false);
+  assert.equal(past.people[0].tasks.find((t) => t.id === 'future').countedInLoad, true);
   const current = calculate('2026-11-30', tasks, { logs }).people[0];
-  assert.equal(current.loadHours, 0);
+  assert.equal(current.loadHours, 3);
   assert.equal(current.loggedHours, 3);
   assert.deepEqual(current.tasks.map((t) => t.id), ['past']);
   assert.equal(calculate('2026-12-07', tasks, { logs }).people[0].loggedHours, 0);
@@ -93,7 +93,7 @@ test('workload: leaves only, personal allocation, missing estimates and unschedu
   ];
   const person = calculate('2026-12-07', tasks).people[0];
   assert.equal(person.loadHours, 4);
-  assert.equal(person.plannedHours, 6);
+  assert.equal(person.remainingHours, 4);
   assert.equal(person.missingEffortCount, 1);
   assert.equal(person.noDueCount, 1);
   assert.deepEqual(person.tasks.map((t) => t.id), ['child', 'unknown']);
@@ -106,8 +106,74 @@ test('workload: archived work is historical only, and reassignment does not hide
   const past = calculate('2026-11-23', tasks, { logs, projects: archived }).people[0];
   assert.equal(past.loggedHours, 3);
   assert.equal(past.tasks.length, 1);
-  assert.equal(past.tasks[0].countedInLoad, false);
+  assert.equal(past.tasks[0].countedInLoad, true);
   assert.equal(past.tasks[0].remainingHours, null);
   assert.equal(calculate('2026-12-07', tasks, { projects: archived }).people[0].loadHours, 0);
-  assert.equal(calculate('2026-11-23', [task('historical', '2026-11-27')], { projects: archived }).people[0].loadHours, 8);
+  assert.equal(calculate('2026-11-23', [task('historical', '2026-11-27')], { projects: archived }).people[0].loadHours, 0);
+});
+
+test('workload: a 20-hour two-week plan allocates 10 hours to each week rather than all to its deadline', () => {
+  const tasks = [task('two-weeks', '2026-12-18', { plannedStartDate: deadline('2026-12-07'), remainingHours: 20 })];
+  assert.equal(calculate('2026-12-07', tasks).people[0].loadHours, 10);
+  assert.equal(calculate('2026-12-14', tasks).people[0].loadHours, 10);
+  assert.equal(calculate('2026-12-21', tasks).people[0].loadHours, 0);
+});
+
+test('workload: only remaining weekdays get remaining effort; logged work is counted once in current forecast', () => {
+  const tasks = [task('running', '2026-12-11', { plannedStartDate: deadline('2026-11-30'), remainingHours: 40 })];
+  const logs = [{ task: 'running', user: 'nhu', workDate: new Date('2026-11-30'), hours: 4 }];
+  const current = calculate('2026-11-30', tasks, { logs }).people[0];
+  assert.equal(current.remainingHours, 15); // Wed–Fri: 3 / 8 business days.
+  assert.equal(current.loadHours, 19);
+  assert.equal(current.tasks[0].loadHours, 19);
+  assert.equal(calculate('2026-12-07', tasks, { logs }).people[0].remainingHours, 25);
+});
+
+test('workload: fractional allocations conserve total hours and weekend-only plans are not lost', () => {
+  const tasks = [task('fraction', '2026-12-18', { plannedStartDate: deadline('2026-12-04'), remainingHours: 1 })];
+  const hours = ['2026-11-30', '2026-12-07', '2026-12-14'].map((week) => calculate(week, tasks).people[0].loadHours);
+  assert.equal(Math.round(hours.reduce((a, b) => a + b, 0) * 100), 100);
+  const weekend = [task('weekend', '2026-12-13', { plannedStartDate: deadline('2026-12-12'), remainingHours: 2 })];
+  assert.equal(calculate('2026-12-07', weekend).people[0].loadHours, 2);
+});
+
+test('workload: missing start dates are explicit fallback warnings, not invented multiweek plans', () => {
+  const tasks = [task('no-start', '2026-12-18')];
+  assert.equal(calculate('2026-12-07', tasks).people[0].loadHours, 0);
+  assert.equal(calculate('2026-12-14', tasks).people[0].loadHours, 8);
+  assert.equal(calculate('2026-12-14', tasks).people[0].noStartCount, 1);
+});
+
+test('workload: a small overload must not round down to a displayed 100 percent', () => {
+  const person = calculate('2026-12-07', [task('slightly-over', '2026-12-11', { remainingHours: 20.01 })]).people[0];
+  assert.equal(person.loadPct, 100.05);
+  assert.equal(person.overloaded, true);
+});
+
+test('workload: overlapping leave days reduce default capacity once; weekend leave is ignored; net overrides are preserved', () => {
+  const tasks = [task('next', '2026-12-11')];
+  const absence = (from, to) => ({ affectedUser: 'nhu', startDate: new Date(from), endDate: new Date(to), status: 'open' });
+  const absences = [absence('2026-12-07', '2026-12-08'), absence('2026-12-08', '2026-12-08'), absence('2026-12-12', '2026-12-13')];
+  const person = calculate('2026-12-07', tasks, { absences }).people[0];
+  assert.equal(person.absenceDays, 2);
+  assert.equal(person.absenceHours, 8);
+  assert.equal(person.available, 12);
+  const capacities = [{ user: 'nhu', weekStart: new Date('2026-12-07'), hours: 10, version: 1 }];
+  const overridden = calculate('2026-12-07', tasks, { absences, capacities }).people[0];
+  assert.equal(overridden.available, 10);
+  assert.equal(overridden.absenceHours, 0);
+  const full = calculate('2026-12-07', tasks, { absences: [absence('2026-12-07', '2026-12-11')] }).people[0];
+  assert.equal(full.available, 0);
+  assert.equal(full.loadPct, null);
+  assert.equal(full.overloaded, true);
+});
+
+test('workload: editing current plans/default capacity cannot rewrite actual hours in the past', () => {
+  const logs = [{ task: 'past', user: 'nhu', workDate: new Date('2026-11-25'), hours: 3 }];
+  const before = calculate('2026-11-23', [task('past', '2026-11-27')], { logs }).people[0];
+  const after = calculate('2026-11-23', [task('past', '2027-03-15', { remainingHours: 500, estimateHours: 900 })], { logs, members: [{ ...members[0], weeklyHours: 60 }] }).people[0];
+  assert.equal(before.loadHours, 3);
+  assert.equal(after.loadHours, 3);
+  assert.equal(after.available, null);
+  assert.equal(after.loadPct, null);
 });

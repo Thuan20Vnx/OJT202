@@ -5036,7 +5036,7 @@
           "capacity"
         ],
         "summary": "PATCH /workspaces/{wsId}/members/{userId}/capacity/{week}",
-        "description": "Owner quản mọi membership; Admin chỉ Member/Viewer. Khóa workspace, CAS version, audit cùng transaction. Chỉ thay tuần được chọn; 409 trả capacity hiện tại.",
+        "description": "Net available hours AFTER leave for one workspace/user/Monday. Self may edit when Member or higher; PM may edit Members of an active managed project; Admin may edit unprotected members; Owner may edit all. Rechecks rights and version inside workspace lock. Changes and audit commit atomically; stale version returns 409. Emits board:refresh after commit.",
         "x-source": "BackEnd/src/routes/capacity.js:25",
         "parameters": [
           {
@@ -5164,13 +5164,15 @@
                   },
                   "version": {
                     "type": "integer",
-                    "minimum": 0
+                    "minimum": 0,
+                    "maximum": 2147483646
                   }
                 },
                 "required": [
                   "hours",
                   "version"
-                ]
+                ],
+                "additionalProperties": false
               }
             }
           }
@@ -14657,7 +14659,7 @@
           "delivery"
         ],
         "summary": "GET /workspaces/{wsId}/team-workload",
-        "description": "Contract tuyến từ source. Xem schema validation tại handler; không suy diễn trường chưa mô tả.",
+        "description": "Workspace membership required. Only readable projects are aggregated. Remaining effort on leaf tasks is spread over Monday-Friday from max(today, plannedStartDate) to dueDate; missing start falls back to the deadline with a warning. Overdue effort stays in the current week. Current load = logged hours + allocated remaining; future load = allocated remaining; past weeks show dated worklogs only, without reconstructing historical plans/capacity. Default capacity is reduced once per distinct full-day absence; explicit weekly capacity is net after leave and is not deducted again. Unknown estimates/capacity are not treated as known zero.",
         "x-source": "BackEnd/src/routes/delivery.js:145",
         "parameters": [
           {
@@ -14667,11 +14669,21 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "week",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "description": "Monday YYYY-MM-DD; omitted means the current business week (Asia/Ho_Chi_Minh)."
           }
         ],
         "responses": {
           "200": {
-            "description": "Thành công. Payload cụ thể theo handler được dẫn trong x-source; endpoint CSV/download trả tệp."
+            "description": "week/weekEnd/currentWeek, period (past/current/future), loadBasis (logged/forecast/remaining), allocationPolicy=business-days, scope=readable-projects; people include user, loadHours, remainingHours, loggedHours, available (nullable), baseAvailable, loadPct (nullable), overloaded, capacitySource, capacityVersion, canEditCapacity, absenceDays/absenceHours, noDueCount/noStartCount/missingEffortCount and per-task allocatedHours/loggedHours/loadHours. IDs are serialized as _id."
           },
           "400": {
             "description": "Dữ liệu không hợp lệ",
@@ -14754,7 +14766,7 @@
         ],
         "summary": "GET /projects/{projectId}/meetings",
         "description": "Contract tuyến từ source. Xem schema validation tại handler; không suy diễn trường chưa mô tả.",
-        "x-source": "BackEnd/src/routes/delivery.js:167",
+        "x-source": "BackEnd/src/routes/delivery.js:176",
         "parameters": [
           {
             "in": "path",
@@ -14848,7 +14860,7 @@
         ],
         "summary": "POST /projects/{projectId}/meetings",
         "description": "Contract tuyến từ source. Xem schema validation tại handler; không suy diễn trường chưa mô tả.",
-        "x-source": "BackEnd/src/routes/delivery.js:198",
+        "x-source": "BackEnd/src/routes/delivery.js:207",
         "parameters": [
           {
             "in": "path",
@@ -15006,7 +15018,7 @@
         ],
         "summary": "PUT /projects/{projectId}/meetings/{meetingId}",
         "description": "Contract tuyến từ source. Xem schema validation tại handler; không suy diễn trường chưa mô tả.",
-        "x-source": "BackEnd/src/routes/delivery.js:199",
+        "x-source": "BackEnd/src/routes/delivery.js:208",
         "parameters": [
           {
             "in": "path",
@@ -15177,7 +15189,7 @@
         ],
         "summary": "POST /projects/{projectId}/meetings/{meetingId}/cancel",
         "description": "Contract tuyến từ source. Xem schema validation tại handler; không suy diễn trường chưa mô tả.",
-        "x-source": "BackEnd/src/routes/delivery.js:200",
+        "x-source": "BackEnd/src/routes/delivery.js:209",
         "parameters": [
           {
             "in": "path",

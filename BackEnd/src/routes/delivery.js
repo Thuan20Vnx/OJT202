@@ -154,13 +154,22 @@ router.get('/workspaces/:wsId/team-workload', middlewareWorkspace(), async (req,
     prisma.weeklyCapacity.findMany({ where: { workspace, weekStart } }),
     prisma.taskDailyUpdate.findMany({ where: { taskRef: { project: { in: ids }, deletedAt: null }, workDate: { gte: weekStart, lt: new Date(weekStart.getTime() + 7 * 86400000) } }, select: { user: true, hours: true, task: true, workDate: true } }),
   ]);
-  const result = teamWorkload({ week, tasks, projects, members, capacities, logs });
   // Lịch vắng trong tuần lấy từ vấn đề loại vắng mặt, chỉ trong các dự án người xem đọc được.
   const absences = await prisma.taskIssue.findMany({
     where: { project: { in: ids }, type: 'absence', status: 'open', startDate: { lt: new Date(weekStart.getTime() + 7 * 86400000) }, endDate: { gte: weekStart } },
-    select: { affectedUser: true, startDate: true, endDate: true, title: true },
+    select: { id: true, affectedUser: true, startDate: true, endDate: true, title: true, status: true },
   });
-  for (const person of result.people) person.absences = absences.filter((a) => a.affectedUser === person.user.id);
+  const result = teamWorkload({ week, tasks, projects, members, capacities, logs, absences });
+  for (const entry of result.people) {
+    const target = members.find((m) => m.user === entry.user.id);
+    const role = req.ws.role;
+    entry.canEditCapacity = result.period !== 'past' && role !== 'viewer' && (
+      req.user.id === entry.user.id || role === 'owner' ||
+      (role === 'admin' && !['owner', 'admin'].includes(target?.role)) ||
+      (target?.role === 'member' && projects.some((p) => p.status === 'active' &&
+        p.memberships.some((m) => m.user === req.user.id && m.role === 'pm') && p.memberships.some((m) => m.user === entry.user.id)))
+    );
+  }
   res.json({ ...result, scope: 'readable-projects', note: 'Chỉ tổng hợp dự án bạn có quyền xem; không phải tổng tải toàn công ty nếu còn dự án ngoài quyền.' });
 });
 

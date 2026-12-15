@@ -5,7 +5,7 @@ import { t as tr, useI18n } from '../lib/i18n.js';
 export default function CapacityEditor({ workspaceId, member, onSaved }) {
   useI18n();
   const [editing, setEditing] = useState(false);
-  const [hours, setHours] = useState(String(member.available));
+  const [hours, setHours] = useState(member.available == null ? '' : String(member.available));
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const [version, setVersion] = useState(member.capacityVersion);
@@ -35,13 +35,14 @@ export default function CapacityEditor({ workspaceId, member, onSaved }) {
     setBusy(true);
     try {
       const { capacity } = await api.get(url);
-      setHours(String(capacity.hours)); setVersion(capacity.version); setStale(false); setError(null);
+      setHours(capacity.hours == null ? '' : String(capacity.hours)); setVersion(capacity.version); setStale(false); setError(null);
     } catch (e) { setError(e.message); }
     finally { lock.current = false; setBusy(false); }
   };
-  if (!editing) return <button className="mt-1 text-label-md font-semibold text-blue-700 underline" onClick={() => { setHours(String(member.available)); setVersion(member.capacityVersion); setStale(false); setError(null); setEditing(true); }}>{tr("Chỉnh giờ khả dụng")}</button>;
+  if (!editing) return <button className="mt-1 text-label-md font-semibold text-blue-700 underline" onClick={() => { setHours(member.available == null ? '' : String(member.available)); setVersion(member.capacityVersion); setStale(false); setError(null); setEditing(true); }}>{tr("Chỉnh giờ khả dụng")}</button>;
   return <form className="mt-2 flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); save(); }}>
     <p className="w-full text-label-md text-slate-500">{tr("Áp dụng cho tuần bắt đầu {0}", [member.weekStart])}</p>
+    <p className="w-full text-label-md text-slate-500">{tr('Nhập giờ thực sự có thể làm sau khi đã tính lịch nghỉ. Khả dụng riêng theo tuần không bị trừ lịch nghỉ thêm lần nữa.')}</p>
     <label className="text-label-md text-slate-700">{tr("Giờ/tuần")}
       <input aria-label={`${tr("Giờ khả dụng")} ${member.user.name}`} className="input ml-2 w-20" type="number" min="0" max="80" step="0.5" disabled={busy} value={hours} onChange={(e) => setHours(e.target.value)} />
     </label>

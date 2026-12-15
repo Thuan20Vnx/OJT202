@@ -203,7 +203,7 @@ export default function Overview() {
               {overloadedCount} {tr("người quá tải")}
             </span>
           </div>
-          <p className="mb-4 text-label-md font-normal text-slate-500">{tr("Giờ ước lượng chưa xong (đến hạn trong tuần hoặc đã quá hạn) / giờ khả dụng")}</p>
+          <p className="mb-4 text-label-md font-normal text-slate-500">{tr("Dự kiến trong dự án: giờ đã ghi + giờ còn lại phân bổ tuần này / khả dụng. Xem Tải thành viên để tổng hợp các dự án.")}</p>
           <div className="space-y-3">
             {activeWorkload.length ? (
               activeWorkload.map((w) => {
@@ -222,7 +222,8 @@ export default function Overview() {
                         </span>
                       </div>
                       <Progress value={w.missingCapacity ? 0 : w.pct == null ? 100 : Math.min(100, w.pct)} tone={over ? 'bg-rose-500' : w.pct >= 80 ? 'bg-amber-500' : 'bg-blue-600'} height="h-2" />
-                      {w.capacitySource === 'default' && <p className="mt-1 text-label-md text-slate-500">{tr('Dùng giờ mặc định của thành viên: {0} giờ/tuần', [w.available])}</p>}
+                      {w.capacitySource === 'default' && <p className="mt-1 text-label-md text-slate-500">{tr('Khả dụng mặc định sau khi tính lịch nghỉ: {0} giờ/tuần', [w.available])}</p>}
+                      {w.absenceHours > 0 && <p className="mt-1 text-label-md text-amber-700">{tr('Đã trừ {0} giờ cho lịch nghỉ, không đếm trùng ngày.', [w.absenceHours])}</p>}
                       {w.missingEstimates > 0 && <p className="mt-1 text-label-md text-amber-700">{w.missingEstimates}{tr(" công việc chưa có ước lượng, chưa tính đủ tải.")}</p>}
                       {w.missingDeadlines > 0 && <p className="mt-1 text-label-md text-amber-700">{tr("{0} công việc chưa có hạn, chưa tính vào tải tuần.", [w.missingDeadlines])}</p>}
                       {project.status === 'active' && (
