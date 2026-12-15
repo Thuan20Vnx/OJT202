@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 import { populate, populateAll, prisma, subtaskCounts } from '../db.js';
 import { startOfDay, weekRange } from '../utils/dates.js';
-import { capacityWeek, currentCapacityWeek, effectiveCapacity } from './capacity.js';
+import { capacityWeek, currentCapacityWeek } from './capacity.js';
+import { teamWorkload } from './team-workload.js';
 export { startOfDay, weekRange } from '../utils/dates.js';
 
 const DAY = 86400000;
@@ -177,56 +178,35 @@ export async function projectOverview(projectId, { from, to, project: given, now
   };
 }
 
-/** Tải công việc tuần này = giờ ước lượng chưa xong (đến hạn trong tuần hoặc đã quá hạn) / giờ khả dụng. */
+/** Project-scoped view of the same weekly forecast used by Team Workload. */
 export async function workload(projectId, given, now = new Date(), db = prisma) {
   const project = await loadProject(projectId, given);
-  const { end } = weekRange(now);
   const week = currentCapacityWeek(now);
-  // Người dùng + membership workspace + vai trò dự án trong một câu SQL (trước đây 3 câu).
-  const [tasks, people, capacities] = await Promise.all([
-    db.task.findMany({ where: { deletedAt: null, project: projectId, status: { not: 'done' }, OR: [{ assignee: { not: null } }, { contributors: { some: {} } }], subtasks: { none: { deletedAt: null } } }, include: { contributors: true } }),
+  const weekStart = capacityWeek(week);
+  const end = new Date(weekStart.getTime() + 7 * DAY);
+  const [tasks, people, capacities, logs, absences] = await Promise.all([
+    db.task.findMany({ where: { deletedAt: null, project: projectId }, include: { contributors: true } }),
     db.user.findMany({
       where: { id: { in: project.members } },
       select: { id: true, name: true, email: true, title: true, memberships: { where: { workspace: project.workspace } }, projectMemberships: { where: { project: projectId } } },
     }),
-    db.weeklyCapacity.findMany({ where: { workspace: project.workspace, user: { in: project.members }, weekStart: capacityWeek(week) } }),
+    db.weeklyCapacity.findMany({ where: { workspace: project.workspace, user: { in: project.members }, weekStart } }),
+    db.taskDailyUpdate.findMany({ where: { taskRef: { project: projectId, deletedAt: null }, workDate: { gte: weekStart, lt: end } }, select: { task: true, user: true, workDate: true, hours: true } }),
+    db.taskIssue.findMany({ where: { project: projectId, type: 'absence', status: 'open', startDate: { lt: end }, endDate: { gte: weekStart } }, select: { affectedUser: true, startDate: true, endDate: true, title: true, status: true } }),
   ]);
-  const users = people.map(({ memberships: _m, projectMemberships: _p, ...u }) => u);
-  const memberships = people.flatMap((u) => u.memberships);
-  const projectMembers = people.flatMap((u) => u.projectMemberships);
-  return users
-    .map((u) => {
-      const m = memberships.find((x) => x.user === u.id);
-      const all = tasks.filter((t) => t.contributors?.length ? t.contributors.some((c) => c.user === u.id) : t.assignee === u.id);
-      const mine = all.filter((t) => t.dueDate && t.dueDate < end);
-      const remainingForUser = (t) => t.contributors?.length ? t.contributors.find((c) => c.user === u.id)?.remainingHours ?? 0 : remaining(t);
-      const hours = mine.reduce((s, t) => s + remainingForUser(t), 0);
-      const capacity = capacities.find((c) => c.user === u.id);
-      const resolvedCapacity = effectiveCapacity(capacity?.hours, m?.weeklyHours);
-      const { available } = resolvedCapacity;
-      return {
-        user: u,
-        role: m?.role,
-        projectRole: projectMembers.find((p) => p.user === u.id)?.role,
-        jobTitle: m?.title,
-        hours,
-        available,
-        weekStart: week,
-        capacityVersion: capacity?.version ?? 0,
-        ...resolvedCapacity,
-        // Không có mẫu số thì tỷ lệ không xác định, tuyệt đối không ghi 0% khi còn việc.
-        pct: available == null ? null : available > 0 ? Math.round((hours / available) * 100) : hours > 0 ? null : 0,
-        overloaded: available != null && hours > available,
-        missingEstimates: mine.filter((t) => t.remainingHours == null && t.estimateHours == null).length,
-        missingDeadlines: all.filter((t) => !t.dueDate).length,
-        taskIds: mine.map((t) => t.id),
-        // Only this person's unfinished allocation supports an overload warning.
-        tasks: mine.filter((t) => remainingForUser(t) > 0).map((t) => ({ id: t.id, key: t.key, title: t.title })),
-      };
-    })
-    .sort((a, b) => a.user.name.localeCompare(b.user.name, 'vi')); // sắp theo tên – không xếp hạng cá nhân
+  const members = people.map((u) => ({ ...u.memberships[0], user: u.id, userRef: { id: u.id, name: u.name, email: u.email, title: u.title } }));
+  const memberships = people.flatMap((u) => u.projectMemberships);
+  const result = teamWorkload({ week, now, tasks, projects: [{ ...project, memberships }], members, capacities, logs, absences });
+  return result.people.map((p) => ({
+    ...p, role: members.find((m) => m.user === p.user.id)?.role,
+    projectRole: memberships.find((m) => m.user === p.user.id)?.role,
+    jobTitle: members.find((m) => m.user === p.user.id)?.title,
+    hours: p.loadHours, pct: p.loadPct, weekStart: week,
+    missingEstimates: p.missingEffortCount, missingDeadlines: p.noDueCount,
+    taskIds: p.tasks.filter((t) => t.countedInLoad).map((t) => t.id),
+    tasks: p.tasks.filter((t) => t.allocatedHours > 0).map((t) => ({ id: t.id, key: t.key, title: t.title })),
+  })).sort((a, b) => a.user.name.localeCompare(b.user.name, 'vi'));
 }
-
 /**
  * Cảnh báo rủi ro theo QUY TẮC xác định (không dự đoán ML).
  * Key nhận diện quy tắc; sourceVersion nhận diện đúng đầu vào đã được xem xét.
@@ -326,9 +306,9 @@ export async function riskAlerts(projectId, { project: given, load: givenLoad, n
           rule: `Tải tuần > ${rules.overloadPct ?? 100}% giờ khả dụng`,
           title:
             w.available === 0
-              ? `${w.user.name} còn ${w.hours} giờ công việc nhưng không có giờ khả dụng`
+              ? `${w.user.name} dự kiến ${w.hours} giờ công việc trong tuần nhưng không có giờ khả dụng`
               : `${w.user.name} đang ở mức ${w.pct}% tải tuần này (${w.hours}/${w.available} giờ)`,
-          explanation: `Các việc quá hạn hoặc đến hạn trong tuần còn ${w.hours} giờ, vượt ngưỡng ${rules.overloadPct ?? 100}% của ${w.available} giờ khả dụng. Cân nhắc giao lại hoặc dời hạn một số việc.`,
+          explanation: `Dự kiến cả tuần ${w.hours} giờ, vượt ngưỡng ${rules.overloadPct ?? 100}% của ${w.available} giờ khả dụng. Bao gồm nhật ký đã ghi và phần còn lại phân bổ theo ngày làm việc. Cân nhắc giao lại hoặc dời hạn một số việc.`,
           tasks: w.tasks,
           owner: w.user,
         });

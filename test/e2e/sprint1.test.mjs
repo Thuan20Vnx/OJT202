@@ -88,6 +88,55 @@ async function textContrast(locator, pseudo = null) {
   }, pseudo);
 }
 
+test('Tải thành viên: chia công sức qua tuần, nghỉ trùng ngày, sửa khả dụng và lịch sử thực tế', { timeout: 90000 }, async () => {
+  const owner = await context();
+  const headers = { 'x-taskflow': '1' };
+  const beforeErrors = errors.length;
+  try {
+    await login(owner.page, 'mai.anh@nhom24.edu.vn');
+    const wsResponse = await owner.ctx.request.post('/api/v1/workspaces', { headers, data: { name: 'Kiểm thử phân bổ tải theo tuần' } });
+    assert.equal(wsResponse.status(), 201, await wsResponse.text());
+    const ws = (await wsResponse.json()).workspace._id;
+    await db.prisma.membership.create({ data: { workspace: ws, user: seed.users.nhu.id, role: 'member' } });
+    const response = await owner.ctx.request.post(`/api/v1/workspaces/${ws}/projects`, { headers, data: { name: 'Phân bổ tải hai tuần', members: [seed.users.nhu.id] } });
+    assert.equal(response.status(), 201, await response.text());
+    const project = (await response.json()).project;
+    const { weekRange } = await import('../../BackEnd/src/utils/dates.js');
+    const start = weekRange(new Date()).start;
+    const key = (days) => new Date(start.getTime() + days * 86400000 + 12 * 3600000).toISOString().slice(0, 10);
+    const made = await owner.ctx.request.post(`/api/v1/projects/${project._id}/tasks`, { headers, data: { title: 'Công việc 20 giờ kéo dài hai tuần', assignee: seed.users.nhu.id, estimateHours: 20, remainingHours: 20, plannedStartDate: key(7), dueDate: key(18) } });
+    assert.equal(made.status(), 201, await made.text());
+    const task = (await made.json()).task;
+    for (const [from, to] of [[7, 8], [8, 8]]) await db.prisma.taskIssue.create({ data: { project: project._id, type: 'absence', affectedUser: seed.users.nhu.id, startDate: new Date(key(from)), endDate: new Date(key(to)), reporter: seed.users.maianh.id, title: 'Lịch nghỉ thử nghiệm', cause: 'Việc cá nhân', action: 'Điều chỉnh khả dụng', severity: 'medium' } });
+    await db.prisma.taskDailyUpdate.create({ data: { task: task._id, user: seed.users.nhu.id, workDate: new Date(key(-7)), hours: 3, completed: 'Chuẩn bị yêu cầu', progressPct: 10 } });
+    const page = owner.page;
+    await page.evaluate(({ ws, pid }) => { localStorage.setItem('tf_ws', ws); localStorage.setItem('tf_project', pid); }, { ws, pid: project._id });
+    await page.goto('/team');
+    const picker = page.getByLabel('Chọn tuần tải thành viên');
+    await picker.fill(key(7));
+    await expect(page.getByText('10 h còn lại / 12 h khả dụng', { exact: true })).toBeVisible();
+    await expect(page.getByText('Khả dụng gốc 20 h, trừ 8 h cho 2 ngày nghỉ.', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: /Như.*83\.33%/ }).click();
+    await expect(page.getByText('Phân bổ tuần này 10 h / tổng còn lại của người này 20 h', { exact: true })).toBeVisible();
+    const card = page.locator('div.card').filter({ has: page.getByRole('button', { name: /Như.*83\.33%/ }) });
+    await card.getByRole('button', { name: 'Chỉnh giờ khả dụng', exact: true }).click();
+    await card.getByRole('spinbutton', { name: 'Giờ khả dụng Như', exact: true }).fill('9');
+    await card.getByRole('button', { name: 'Lưu', exact: true }).click();
+    await expect(page.getByText('10 h còn lại / 9 h khả dụng', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Như.*111\.11%/ })).toBeVisible();
+    await page.getByRole('button', { name: 'Xem tuần sau' }).click();
+    await expect(page.getByText('10 h còn lại / 20 h khả dụng', { exact: true })).toBeVisible();
+    await picker.fill(key(-7));
+    await expect(page.getByText('3 h đã ghi nhận', { exact: true })).toBeVisible();
+    await expect(page.getByText('Không tính lại tải quá khứ', { exact: false })).toBeVisible();
+    await page.setViewportSize({ width: 390, height: 844 });
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    assert.deepEqual(errors.slice(beforeErrors), []);
+  } finally {
+    await owner.ctx.close();
+  }
+});
+
 test('Đồ án: lập Sprint, ghi giờ, giảng viên xem đóng góp và tải báo cáo', { timeout: 90000 }, async () => {
   const owner = await context();
   const student = await context();

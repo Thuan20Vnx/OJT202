@@ -11,7 +11,7 @@ import { closeSocket } from '../src/lib/socket.js';
 const text = (node) => node.children.map((c) => typeof c === 'string' ? c : text(c)).join('');
 const response = (period, fields = {}) => ({
   week: '2026-12-07', weekEnd: '2026-12-13', currentWeek: '2026-11-30', period,
-  loadBasis: period === 'past' ? 'planned' : 'remaining',
+  loadBasis: period === 'past' ? 'logged' : period === 'current' ? 'forecast' : 'remaining',
   people: [{ user: { _id: 'nhu', name: 'Như' }, loadHours: 6, remainingHours: 6, available: 12, capacitySource: 'week', loadPct: 50, logCount: 0, loggedHours: 0, carriedOverHours: 0, noDueCount: 0, missingEffortCount: 0, roleByProject: [], tasks: [], ...fields }],
 });
 async function mount(t) {
@@ -42,12 +42,12 @@ test('team workload: switching week fetches its Monday and replaces old tasks/ho
   assert.equal(get.mock.calls.at(-1).arguments[0], '/workspaces/ws/team-workload');
 });
 
-test('team workload: past weeks label planned effort and actual logs without claiming historical remaining effort', async (t) => {
-  t.mock.method(api, 'get', async () => response('past', { loadHours: 10, remainingHours: 0, loadPct: 50, available: 20, capacitySource: 'default' }));
+test('team workload: past weeks show actual logs without inventing a historical plan or utilization', async (t) => {
+  t.mock.method(api, 'get', async () => response('past', { loadHours: 10, loggedHours: 10, logCount: 1, remainingHours: 0, loadPct: null, available: null, capacitySource: 'default' }));
   const tree = await mount(t);
-  assert.match(text(tree.root), /10 h kế hoạch \/ 20 h khả dụng/);
-  assert.match(text(tree.root), /Chưa có nhật ký trong tuần này/);
-  assert.match(text(tree.root), /không phải bản chốt lịch sử phân công/);
+  assert.match(text(tree.root), /10 h đã ghi nhận/);
+  assert.match(text(tree.root), /Không tính lại tải quá khứ/);
+  assert.doesNotMatch(text(tree.root), /50%|20 h khả dụng|h kế hoạch/);
   assert.doesNotMatch(text(tree.root), /10 h còn lại/);
 });
 
@@ -57,6 +57,22 @@ test('team workload: zero capacity with work never renders a misleading zero per
   assert.match(text(tree.root), /Không có giờ khả dụng/);
   assert.match(text(tree.root), /6 h còn lại \/ 0 h khả dụng/);
   assert.doesNotMatch(text(tree.root), /0%/);
+});
+
+test('team workload: current forecast separates logged time, allocated remainder, and leave deductions', async (t) => {
+  t.mock.method(api, 'get', async () => response('current', {
+    loadHours: 10, loggedHours: 4, remainingHours: 6, available: 16,
+    baseAvailable: 20, absenceHours: 4, absenceDays: 1, capacitySource: 'default',
+    noStartCount: 1, canEditCapacity: true,
+  }));
+  const tree = await mount(t);
+  assert.match(text(tree.root), /10 h dự kiến \/ 16 h khả dụng/);
+  assert.match(text(tree.root), /4 h đã ghi \+ 6 h còn lại trong tuần/);
+  assert.match(text(tree.root), /Khả dụng gốc 20 h, trừ 4 h cho 1 ngày nghỉ/);
+  assert.match(text(tree.root), /thiếu ngày bắt đầu kế hoạch/);
+  await act(async () => tree.root.findAllByType('button').find((n) => text(n) === 'Chỉnh giờ khả dụng').props.onClick());
+  assert.match(text(tree.root), /sau khi đã tính lịch nghỉ/);
+  assert.equal(tree.root.findByProps({ 'aria-label': 'Giờ khả dụng Như' }).props.value, '16');
 });
 
 test('team workload: previous/next navigation uses calendar weeks and summary deduplicates shared tasks', async (t) => {

@@ -166,14 +166,16 @@ describe('Nghiệp vụ nhóm phát triển: phân bổ, nhật ký, issue, work
 
   test('workload xuyên dự án: capacity tính một lần, effort chia đúng người, ẩn dự án ngoài quyền', async () => {
     const { owner, member, ws, pid, create } = await permissionFixture();
-    const task = await create({ assignee: seed.users.nhu.id, dueDate: '2026-01-02', plannedStartDate: '2026-01-01' });
+    const week = new Date(weekRange(new Date()).start.getTime() + 7 * 86400000 + 12 * 3600000).toISOString().slice(0, 10);
+    const dueDate = new Date(Date.parse(week) + 4 * 86400000).toISOString().slice(0, 10);
+    const task = await create({ assignee: seed.users.nhu.id, dueDate, plannedStartDate: week });
     const allocated = await owner.put(`/tasks/${task._id}/contributors`, { version: task.version, items: [{ user: seed.users.nhu.id, responsibility: 'Coding', plannedHours: 6, remainingHours: 6 }, { user: seed.users.maianh.id, responsibility: 'Review', plannedHours: 2, remainingHours: 2 }] });
     assert.equal(allocated.status, 200, JSON.stringify(allocated.data));
     const p2 = await owner.post(`/workspaces/${ws}/projects`, { name: 'Dự án thứ hai', members: [seed.users.nhu.id] });
-    await owner.post(`/projects/${p2.data.project._id}/tasks`, { title: 'Task dự án hai', assignee: seed.users.nhu.id, estimateHours: 4, remainingHours: 4, dueDate: '2026-01-02' });
+    await owner.post(`/projects/${p2.data.project._id}/tasks`, { title: 'Task dự án hai', assignee: seed.users.nhu.id, estimateHours: 4, remainingHours: 4, dueDate });
     const hidden = await owner.post(`/workspaces/${ws}/projects`, { name: 'Dự án riêng' });
     await owner.post(`/projects/${hidden.data.project._id}/tasks`, { title: 'Task không được lộ', estimateHours: 999 });
-    const r = await member.get(`/workspaces/${ws}/team-workload?week=2025-12-29`);
+    const r = await member.get(`/workspaces/${ws}/team-workload?week=${week}`);
     assert.equal(r.status, 200, JSON.stringify(r.data));
     const user = r.data.people.find((p) => p.user._id === seed.users.nhu.id);
     assert.equal(user.remainingHours, 10);
@@ -184,7 +186,33 @@ describe('Nghiệp vụ nhóm phát triển: phân bổ, nhật ký, issue, work
     assert.equal((await member.get(`/projects/${pid}/delivery-timeline?limit=1`)).data.tasks.length, 1);
   });
 
-  test('workload theo tuần: quá hạn chỉ ở tuần hiện tại, tương lai độc lập, quá khứ có kế hoạch và nhật ký', async () => {
+  test('workload phân bổ xuyên tuần, nghỉ trùng ngày và khả dụng riêng sau nghỉ', async () => {
+    const { owner, member, ws, pid, create } = await permissionFixture();
+    const start = weekRange(new Date()).start;
+    const key = (days) => new Date(start.getTime() + days * 86400000 + 12 * 3600000).toISOString().slice(0, 10);
+    await create({ assignee: seed.users.nhu.id, plannedStartDate: key(7), dueDate: key(18), estimateHours: 20, remainingHours: 20 });
+    for (const [from, to] of [[7, 8], [8, 8]]) {
+      await db.prisma.taskIssue.create({ data: { project: pid, type: 'absence', affectedUser: seed.users.nhu.id, startDate: new Date(key(from)), endDate: new Date(key(to)), reporter: seed.users.maianh.id, title: 'Nghỉ đã xác nhận', cause: 'Việc cá nhân', action: 'Điều chỉnh phân công', severity: 'medium' } });
+    }
+    const url = `/workspaces/${ws}/team-workload?week=${key(7)}`;
+    const first = await member.get(url);
+    assert.equal(first.status, 200, JSON.stringify(first.data));
+    const p = first.data.people.find((p) => p.user._id === seed.users.nhu.id);
+    assert.equal(p.loadHours, 10);
+    assert.equal(p.available, 12);
+    assert.equal(p.absenceDays, 2);
+    assert.equal(p.absenceHours, 8);
+    assert.equal(p.canEditCapacity, true);
+    const next = await member.get(`/workspaces/${ws}/team-workload?week=${key(14)}`);
+    assert.equal(next.data.people.find((p) => p.user._id === seed.users.nhu.id).loadHours, 10);
+    assert.equal((await owner.patch(`/workspaces/${ws}/members/${seed.users.nhu.id}/capacity/${key(7)}`, { hours: 9, version: 0 })).status, 200);
+    const override = (await member.get(url)).data.people.find((p) => p.user._id === seed.users.nhu.id);
+    assert.equal(override.available, 9);
+    assert.equal(override.absenceHours, 0);
+    assert.equal(override.overloaded, true);
+  });
+
+  test('workload theo tuần: forecast gồm nhật ký và phần còn lại; quá khứ chỉ dùng nhật ký', async () => {
     const { member, ws, create } = await permissionFixture();
     const start = weekRange(new Date()).start;
     const dayMs = 86400000;
@@ -211,13 +239,14 @@ describe('Nghiệp vụ nhóm phát triển: phân bổ, nhật ký, issue, work
     };
     const past = await read(-1);
     assert.equal(past.period, 'past');
-    assert.equal(past.loadBasis, 'planned');
-    assert.equal(past.person.loadHours, 10);
+    assert.equal(past.loadBasis, 'logged');
+    assert.equal(past.person.loadHours, 2);
     assert.equal(past.person.loggedHours, 2);
-    assert.deepEqual(past.person.tasks.map((t) => t._id).sort(), [old._id, completed._id].sort());
+    assert.deepEqual(past.person.tasks.map((t) => t._id), [old._id]);
+    assert.equal(past.person.loadPct, null);
     const present = await read(0);
     assert.equal(present.period, 'current');
-    assert.equal(present.person.loadHours, 7);
+    assert.equal(present.person.loadHours, 10);
     assert.equal(present.person.carriedOverHours, 3);
     assert.equal(present.person.loggedHours, 3);
     const future = await read(1);
@@ -2126,12 +2155,12 @@ describe('Lộc: phân quyền và nghiệp vụ bổ sung', () => {
     assert.ok(!(await riskAlerts(pid)).open.some((a) => a.type === 'overload' && a.owner.id === seed.users.nhu.id));
   });
 
-  test('ngưỡng tải so sánh số thực trước khi làm tròn phần trăm', async () => {
+  test('ngưỡng tải so sánh số thực và tỷ lệ hiển thị không làm mất phần vượt nhỏ', async () => {
     const { owner, ws, pid, create } = await permissionFixture();
     await owner.patch(`/workspaces/${ws}/members/${seed.users.nhu.id}`, { weeklyHours: 20 });
     await create({ assignee: seed.users.nhu.id, estimateHours: 20.01, dueDate: new Date(Date.now() - 1000).toISOString() });
     const w = (await workload(pid)).find((w) => w.user.id === seed.users.nhu.id);
-    assert.equal(w.pct, 100);
+    assert.equal(w.pct, 100.05);
     assert.equal(w.overloaded, true);
     assert.ok((await riskAlerts(pid)).open.some((a) => a.type === 'overload' && a.owner.id === seed.users.nhu.id));
   });
